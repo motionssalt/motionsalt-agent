@@ -1,0 +1,26 @@
+name: spike-agy
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "script under spike/ to run"
+        default: "probe1.sh"
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: run
+        run: |
+          mkdir -p out
+          bash "spike/${{ inputs.script }}" > out/log.txt 2>&1 || echo "exit=$?" >> out/log.txt
+          tail -c 200000 out/log.txt
+      - name: write report
+        run: |
+          f=reports/spike-${{ github.run_id }}.md
+          { echo "# spike ${{ inputs.script }} run ${{ github.run_id }}"; echo '```'; sed -E 's/(github_pat_|ghp_|ya29\.)[A-Za-z0-9_.-]+/<redacted>/g' out/log.txt | tail -c 150000; echo '```'; } > $f
+          git config user.name "spike-bot"; git config user.email "bot@motionsalt.invalid"
+          git add reports && git commit -m "report ${{ github.run_id }}" && git pull --rebase -q && git push
