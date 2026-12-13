@@ -16,3 +16,4 @@
 - Reported: `agy acp` (Agent Client Protocol) exists in newer versions (one third-party says it does not). `agy acp --login`.
 - Credentials: go-keyring service=gemini user=antigravity (Secret Service on Linux); fallback file ~/.gemini/antigravity-cli/antigravity-oauth-token; env GEMINI_FORCE_FILE_STORAGE=true reported to force file storage. State dir ~/.gemini/antigravity-cli (settings.json, cli.log, conversations, installation_id).
 - Intent: write spike workflow (.github/workflows/spike.yml) that installs agy on a runner and records version/help/acp/models/stream-json behaviour unauthenticated, plus file-storage login location.
+- 2026-12-13T23:49:33Z Dead end: Actions log download redirects to blob.core.windows.net (blocked in my sandbox). Fix: workflows commit reports/<run-id>.md themselves (needs mkdir -p reports).
