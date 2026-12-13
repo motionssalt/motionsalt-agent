@@ -1,0 +1,16 @@
+{"project":"motionsalt-agent","repo":"motionssalt/motionsalt-agent","goal":"Native Android chat front end to Antigravity CLI (agy) running in Google Colab","status":"in_progress","current_phase":"1",
+"queue":[
+{"id":"1","title":"Feasibility spike","status":"in_progress","notes":""},
+{"id":"2","title":"Scaffold, CI, signing, releases","status":"pending","notes":""},
+{"id":"3","title":"Accounts, embedded Colab browser, notebook, connect","status":"pending","notes":""},
+{"id":"4","title":"Data repo storage, login save/restore","status":"pending","notes":""},
+{"id":"5","title":"Chat UI, streaming, tool cards, models, attachments, stop","status":"pending","notes":""},
+{"id":"6","title":"History, resume, project file restore","status":"pending","notes":""},
+{"id":"7","title":"README","status":"pending","notes":""}],
+"completed":[],"next_steps":["Read MotionSalt-Upscaler repo for reusable parts","Run agy spike via GitHub Actions"],
+"decisions":[
+{"t":"2026-12-13T23:46:42Z","decision":"Created both repos via API (they did not exist). Data repo is private, auto_init.","reason":"Prompt says create if missing"},
+{"t":"2026-12-13T23:46:42Z","decision":"No host-frontend/ folder created.","reason":"Host is not one that requires a web front-end; prompt says do nothing"}],
+"known_issues":[],
+"deployment":{"release_tag":"","secrets_expected":["KEYSTORE_B64","KEYSTORE_PASSWORD","KEY_ALIAS","KEY_PASSWORD"]},
+"last_updated":"2026-12-13T23:46:42Z","last_session_note":"Repos created, access verified (token user=motionssalt, upscaler push access seen: read-only use only)."}
