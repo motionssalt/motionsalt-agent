@@ -1,0 +1,57 @@
+agy: /home/runner/.local/bin/agy
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/uvicorn/protocols/websockets/websockets_impl.py:41: UvicornDeprecationWarning: The `websockets` implementation is deprecated, and `--ws websockets` will point at the `websockets-sansio` implementation in a future release. Use `--ws websockets-sansio` or `--ws auto` to switch now.
+  warnings.warn(
+INFO:     Started server process [2164]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:49677 (Press CTRL+C to quit)
+Opening tunnel with Cloudflare (HTTP/2) (attempt 1/8)...
+INFO:     132.196.20.105:0 - "GET /api/v1/health HTTP/1.1" 401 Unauthorized
+Tunnel ready via Cloudflare (HTTP/2).
+TUNNEL cloudflared https://feed-landscapes-sagem-garlic.trycloudflare.com
+===== LOCAL (signed out, session not initialised) =====
+INFO:     127.0.0.1:60760 - "GET /api/v1/health HTTP/1.1" 200 OK
+[   0.1s] GET /api/v1/health -> 200 '{"ok":true,"session_id":"g1","uptime_s":7.1,"agy_version":"1.5.30","restarts":0,"last_error":"","mode":"linux","workdir":""}'
+INFO:     127.0.0.1:60762 - "GET /api/v1/models HTTP/1.1" 200 OK
+[   0.3s] GET /api/v1/models -> 200 '{"models":[]}'
+INFO:     127.0.0.1:60772 - "GET /api/v1/chats HTTP/1.1" 400 Bad Request
+[   0.0s] GET /api/v1/chats -> 400 '{"detail":"Session is not initialized. Send GitHub PAT and account first."}'
+INFO:     127.0.0.1:60784 - "POST /api/v1/chats HTTP/1.1" 400 Bad Request
+[   0.0s] POST /api/v1/chats -> 400 '{"detail":"Session is not initialized. Send GitHub PAT and account first."}'
+INFO:     127.0.0.1:60792 - "POST /api/v1/session/init HTTP/1.1" 200 OK
+[   0.8s] POST /api/v1/session/init -> 200 '{"signed_in":false,"status_message":"Error: not signed in; run \'agy login\' to sign in","restored_auth":false,"models":[],"agy_version":"1.5.30"}'
+INFO:     127.0.0.1:60802 - "GET /api/v1/health HTTP/1.1" 200 OK
+[   0.0s] GET /api/v1/health -> 200 '{"ok":true,"session_id":"g1","uptime_s":8.2,"agy_version":"1.5.30","restarts":0,"last_error":"","mode":"linux","workdir":""}'
+INFO:     127.0.0.1:60808 - "GET /api/v1/models HTTP/1.1" 200 OK
+[   0.3s] GET /api/v1/models -> 200 '{"models":[]}'
+INFO:     127.0.0.1:60812 - "GET /api/v1/chats HTTP/1.1" 200 OK
+[   0.2s] GET /api/v1/chats -> 200 '{"chats":[]}'
+INFO:     127.0.0.1:60828 - "POST /api/v1/chats HTTP/1.1" 400 Bad Request
+[   0.1s] POST /api/v1/chats -> 400 '{"detail":"Authentication required"}'
+INFO:     127.0.0.1:60832 - "POST /api/v1/auth/login/start HTTP/1.1" 200 OK
+[   1.0s] POST /api/v1/auth/login/start -> 200 '{"url":"https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=884354919052-36trc1jjb3tguiac32ov6cod268c5blh.apps.googleusercontent.com&code_challenge=7yeTSz-b_qObCACcRotSvwaPrgPjH_VZuzOoxqA3w-s&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%'
+INFO:     127.0.0.1:60848 - "GET /api/v1/health HTTP/1.1" 200 OK
+[   0.0s] GET /api/v1/health -> 200 '{"ok":true,"session_id":"g1","uptime_s":9.7,"agy_version":"1.5.30","restarts":0,"last_error":"","mode":"linux","workdir":""}'
+===== TUNNEL (signed out, session not initialised) =====
+INFO:     132.196.20.105:0 - "GET /api/v1/health HTTP/1.1" 200 OK
+[   0.1s] GET /api/v1/health -> 200 '{"ok":true,"session_id":"g1","uptime_s":9.8,"agy_version":"1.5.30","restarts":0,"last_error":"","mode":"linux","workdir":""}'
+INFO:     132.196.20.105:0 - "GET /api/v1/models HTTP/1.1" 200 OK
+[   0.4s] GET /api/v1/models -> 200 '{"models":[]}'
+INFO:     132.196.20.105:0 - "GET /api/v1/chats HTTP/1.1" 200 OK
+[   0.4s] GET /api/v1/chats -> 200 '{"chats":[]}'
+INFO:     132.196.20.105:0 - "POST /api/v1/chats HTTP/1.1" 400 Bad Request
+[   0.1s] POST /api/v1/chats -> 400 '{"detail":"Authentication required"}'
+INFO:     132.196.20.105:0 - "POST /api/v1/session/init HTTP/1.1" 200 OK
+[   0.8s] POST /api/v1/session/init -> 200 '{"signed_in":false,"status_message":"Error: not signed in; run \'agy login\' to sign in","restored_auth":false,"models":[],"agy_version":"1.5.30"}'
+INFO:     132.196.20.105:0 - "GET /api/v1/health HTTP/1.1" 200 OK
+[   0.1s] GET /api/v1/health -> 200 '{"ok":true,"session_id":"g1","uptime_s":11.6,"agy_version":"1.5.30","restarts":0,"last_error":"","mode":"linux","workdir":""}'
+INFO:     132.196.20.105:0 - "GET /api/v1/models HTTP/1.1" 200 OK
+[   0.3s] GET /api/v1/models -> 200 '{"models":[]}'
+INFO:     132.196.20.105:0 - "GET /api/v1/chats HTTP/1.1" 200 OK
+[   0.2s] GET /api/v1/chats -> 200 '{"chats":[]}'
+INFO:     132.196.20.105:0 - "POST /api/v1/chats HTTP/1.1" 400 Bad Request
+[   0.1s] POST /api/v1/chats -> 400 '{"detail":"Authentication required"}'
+INFO:     132.196.20.105:0 - "POST /api/v1/auth/login/start HTTP/1.1" 200 OK
+[   1.1s] POST /api/v1/auth/login/start -> 200 '{"url":"https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=884354919052-36trc1jjb3tguiac32ov6cod268c5blh.apps.googleusercontent.com&code_challenge=IsT4iSzZESX0bymortRA0a9eS8n_G2Xcnhh7ywCLyZA&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%'
+INFO:     132.196.20.105:0 - "GET /api/v1/health HTTP/1.1" 200 OK
+[   0.1s] GET /api/v1/health -> 200 '{"ok":true,"session_id":"g1","uptime_s":13.3,"agy_version":"1.5.30","restarts":0,"last_error":"","mode":"linux","workdir":""}'
