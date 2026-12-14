@@ -14,6 +14,7 @@ import com.motionsalt.agent.data.AgentApiClient
 import com.motionsalt.agent.data.ApiException
 import com.motionsalt.agent.data.GitHubDataRepoClient
 import com.motionsalt.agent.data.LocalCacheStore
+import com.motionsalt.agent.data.ProviderKeyTester
 import com.motionsalt.agent.data.TerminalFileItem
 import com.motionsalt.agent.data.TerminalFilePreview
 import com.motionsalt.agent.data.TerminalSessionResult
