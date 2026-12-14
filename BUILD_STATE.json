@@ -288,18 +288,18 @@
   "opencode_round": {
     "status": "in_progress",
     "started_at": "2026-12-14T11:20:30Z",
-    "current_item": "A1",
+    "current_item": "A2",
     "queue": [
       {
         "id": "A1",
         "title": "Measure first: audit every action waiting on network",
-        "status": "in_progress",
-        "notes": "Measure typing, scrolling, menus, screen switches, files, chats, settings, startup in docs/FINDINGS.md."
+        "status": "done",
+        "notes": "Completed full audit of typing, scrolling, menus, screen switches, files, chats, settings, startup, sync, and transfers in docs/FINDINGS.md."
       },
       {
         "id": "A2",
         "title": "Local-first typing: instant local compose box, bracketed paste + Enter, persistent drafts, direct-key mode, offline send queue",
-        "status": "pending",
+        "status": "in_progress",
         "notes": ""
       },
       {

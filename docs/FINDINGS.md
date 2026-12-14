@@ -211,3 +211,31 @@ Decision: drive agy through **ACP** (structured tool_call/tool_call_update, sess
 - Confirmed `host-frontend/index.html` placeholder already exists; host does not require web applet work.
 - Local verification note: `backend/tests/test_g1_diagnostics.py` and `test_term_state_files.py` currently import `from tests.test_agyhost import ...`, which in this container is shadowed by an unrelated globally installed `/usr/local/lib/python3.13/dist-packages/tests/__init__.py` unless `backend/tests/__init__.py` exists; JS tests (`node --test app/terminal-js-tests/*.test.js`) pass 2/2 suites (11 assertions).
 - Intent: execute A1 (full network-wait audit of every user action across Android + backend + JS) before implementing A2-A7 and B1-B7.
+
+## 2026-12-14T11:22:30Z A1 Audit — Every action that waits on the network or drops state
+Measured across Android UI (`AppRoot`, `TerminalScreen`, `TerminalWebViewController`, `HomeAndSettingsScreens`, `TerminalFilesSheet`, `ChatScreen`, `AgentViewModel`, `AgentApiClient`, `GitHubDataRepoClient`), JS (`terminal-app.js`), and backend (`server.py`, `terminal.py`, `termstate.py`, `runner.py`):
+
+1. **Typing (`terminal-app.js:42`, `TerminalWebViewController.kt:402-405, 438-445`)**:
+   - Every keystroke in xterm.js calls `A.onInput(d)` -> `ws.send(inputJson(d))` -> PTY -> `agy` TUI echoes back over WS before characters appear/update. Under a 2s RTT or dropped socket: each keystroke stalls 2s+, IME composition/autocorrect/swipe breaks TUI cursor state, offline sends are silently dropped (`webSocket ?: return`), and unsent text is lost on restart.
+   - Chat mode (`ChatScreen.kt:107`, `AgentViewModel.kt:906-936`): `inputText` is unpersisted `remember` state; offline sends block on a connect modal instead of queuing locally.
+2. **Scrolling & History (`terminal-app.js:10, 57-85`, `terminal.py:266, 268`, `TerminalWebViewController.kt:340, 364`)**:
+   - `xterm.js` `scrollback: 20000` works locally in normal buffer (`tmux` `mouse off`), **but** full-screen TUIs (`agy` / `opencode`) use the alternate screen buffer (`?1049h`) where xterm has zero scrollback and redraws overwrite prior output. No local search UI, and no local readable transcript view exists.
+   - On WS overflow or reconnect, `TerminalWebViewController` calls `msaTerm.reset()` (`line 340`), wiping phone-side scrollback, and `server.py:408` triggers `sess.redraw()` (`SIGWINCH` full repaint).
+3. **Menus (`TerminalScreen.kt:267`, `ChatScreen.kt:228`)**:
+   - Terminal More menu & extra keys bar are purely local (0 ms).
+   - Model menu and chat drawer depend solely on in-memory `ui.models` / `ui.chats` populated on connect; empty when offline or before connect completes.
+4. **Screen switches (`TerminalScreen.kt:151-179`, `AppRoot.kt:71-92`)**:
+   - `TerminalWebViewHost` creates and **destroys** the `WebView` on `DisposableEffect` dispose whenever the user leaves `AppRoute.Terminal` (e.g., to `Home`, `Settings`, or showing Colab). Switching back recreates `WebView`, reloads `terminal.html`, closes and reopens the terminal WebSocket, and loses xterm's in-memory scrollback!
+5. **Files (`AgentViewModel.kt:651-675, 955-971`, `TerminalFilesSheet.kt`)**:
+   - `openTerminalFilesSheet()` and every directory tap call `client.listTerminalFiles(relPath)` with no local cache: blocks showing `"Loading working folder..."` on every open/navigation, unreadable when Colab is off. No local cache of opened/viewed text files or last-updated timestamp.
+6. **Chats & Transcripts (`AgentViewModel.kt:732-791`)**:
+   - `openChatsFor()` offline clears `chats` & `timeline` and hits GitHub API (`fetchChatList`/`fetchChat`) directly without showing a local cache first; fails if network is cut. Terminal mode has no local cached transcript readable offline.
+7. **Settings (`HomeAndSettingsScreens.kt:336-494`, `AgentViewModel.kt:705-729`)**:
+   - `AppPrefs` & `PatKeystoreStorage` load immediately locally, but `termSessionStatus` (persistence status, saved timestamps, workdir) is only fetched from live Colab and not cached locally; `"Save state now"` waits on synchronous backend release upload.
+8. **Startup & Connect (`AgentViewModel.kt:196-212, 335-414`)**:
+   - `AgentViewModel.init` does not load cached chats/files/models/settings/drafts/last-updated timestamps.
+   - `connectWithCode()` runs `health()` -> `openTerminalSession()` (synchronous GitHub Release check + download/extract of `auth.tgz`, `conv.tgz`, `work.tgz`) sequentially **before** calling `terminal.attachClient(client)`, delaying terminal startup until all remote archives finish restoring.
+9. **Sync, Uploads, Downloads & Connection State (`TerminalWebViewController.kt:312-406`, `AgentViewModel.kt:603-703`)**:
+   - WebSocket uses uncompressed frames (`ws="websockets"` without permessage-deflate negotiation or app-level gzip/chunk coalescing), `evalJs` posts per chunk without `requestAnimationFrame` batching, no RTT/latency measurement or quiet connection badge, and `uploadTerminalAttachments` reads entire files into RAM (`readBytes()`), blocks `uploadingFiles`, has no byte progress, and cannot resume after a drop. `downloadTerminalFileTo` also has no progress or Range resume.
+
+Intent: implement Part A (A2-A7) systematically, keeping all WebView/scrollback state alive across routes, adding local SQLite/JSON cache, offline queue, compressed incremental WS, background resumable transfers, and automated 2s-delay + offline tests.
