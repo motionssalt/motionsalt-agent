@@ -851,17 +851,19 @@ private fun ToolCardView(card: TimelineItem.ToolCard) {
             }
 
             if (expanded) {
-                if (!card.input.isNullOrBlank()) {
-                    Text(card.input, style = MsaMono, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val inputText = card.input
+                if (!inputText.isNullOrBlank()) {
+                    Text(inputText, style = MsaMono, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (!card.output.isNullOrBlank()) {
+                val outputText = card.output
+                if (!outputText.isNullOrBlank()) {
                     Surface(
                         color = MaterialTheme.colorScheme.background,
                         shape = MaterialTheme.shapes.extraSmall,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = card.output,
+                            text = outputText,
                             style = MsaMono,
                             modifier = Modifier.padding(8.dp),
                         )

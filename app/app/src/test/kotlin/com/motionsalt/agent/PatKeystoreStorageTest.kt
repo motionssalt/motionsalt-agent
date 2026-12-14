@@ -10,9 +10,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import android.app.Application
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
 class PatKeystoreStorageTest {
     private class FakeCrypto : KeystoreCrypto {
         override fun encrypt(plaintext: String): Pair<ByteArray, ByteArray> {
