@@ -1,81 +1,197 @@
-"""Drive `agy login --no-browser` with plain pipes: it prints a Google URL, then reads the
-authorization code (or the full callback URL) from one stdin line."""
+"""Sign in to Antigravity by driving the real `agy` through a pseudo-terminal.
+
+Real agy (1.5.30) shows an interactive menu when started with no arguments and signed out
+("Continue with Google" / "Use enterprise SSO"). Choosing Google prints a hard-wrapped accounts.google.com URL and then
+waits for an authorization code. Some builds reject `agy login ...` ("Prompts are read only from -p/--print ...")
+because they read unknown arguments as a prompt, so the plain-menu route is tried first and `login --no-browser` second.
+Nothing here logs the typed code or any credential."""
 import asyncio
 import os
+import pty
 import re
+import signal
+import struct
+import fcntl
+import termios
 
 URL_RE = re.compile(r"https://accounts\.google\.com/\S+")
+ANSI_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?<>=$ ]*[A-Za-z~]|\x1b[()][A-Za-z0-9]|\x1b[=>M78]")
+OSC8_RE = re.compile(r"\x1b\]8;[^;\x07\x1b]*;(https://[^\x07\x1b]+)(?:\x07|\x1b\\)")
+COLS = 4000  # wide enough that the URL is never hard-wrapped
+
+# Strategies, in order. Each is (argv, needs_menu_enter).
+STRATEGIES = (([], True), (["login", "--no-browser"], False))
+
+
+def clean(raw: str) -> str:
+    return ANSI_RE.sub("", raw).replace("\r", "\n")
+
+
+def find_url(raw: str):
+    """URL from an OSC-8 hyperlink or from plain text; only a complete OAuth URL (has state=) is accepted."""
+    for m in OSC8_RE.finditer(raw):
+        if "accounts.google.com" in m.group(1) and "state=" in m.group(1):
+            return m.group(1)
+    for m in URL_RE.finditer(clean(raw)):
+        if "state=" in m.group(0):
+            return m.group(0)
+    return None
 
 
 class LoginSession:
     def __init__(self, agy="agy", env=None):
         self.agy, self.env = agy, env or {}
-        self.proc = None
+        self.pid = None
+        self.fd = None
         self.url = None
+        self.raw = ""
         self.output = []
         self.error = None
         self.done = asyncio.Event()
         self.ok = False
-        self._reader = None
+        self.attempts = []
+        self._code = ""
+        self._timeout = None
 
-    async def start(self, timeout=30):
+    # ---- process plumbing -------------------------------------------------
+    def _spawn(self, argv):
         env = dict(os.environ)
         env.update(self.env)
-        self.proc = await asyncio.create_subprocess_exec(
-            self.agy, "login", "--no-browser", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT, env=env)
-        got = asyncio.get_running_loop().create_future()
-        self._reader = asyncio.create_task(self._read(got))
-        self._timeout = asyncio.create_task(self._expire(600))
-        try:
-            await asyncio.wait_for(got, timeout)
-        except asyncio.TimeoutError:
-            await self.cancel()
-            raise RuntimeError("agy did not print a sign-in link: " + " | ".join(self.output[-3:]))
-        return self.url
+        env.update({"TERM": "xterm-256color", "COLUMNS": str(COLS), "LINES": "50", "NO_COLOR": "1"})
+        pid, fd = pty.fork()
+        if pid == 0:
+            try:
+                os.environ.clear()
+                os.environ.update(env)
+                os.execv(self.agy, [self.agy, *argv])
+            finally:
+                os._exit(127)
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 50, COLS, 0, 0))
+        self.pid, self.fd = pid, fd
+        self.raw = ""
 
-    async def _read(self, got):
-        while True:
-            line = await self.proc.stdout.readline()
-            if not line:
-                break
-            txt = line.decode("utf-8", "replace").rstrip()
-            self.output.append(txt[-400:])
-            m = URL_RE.search(txt)
-            if m and not self.url:
-                self.url = m.group(0)
-                if not got.done():
-                    got.set_result(True)
-        rc = await self.proc.wait()
-        self.ok = rc == 0
-        if not self.ok:
-            self.error = _friendly(self.output)
-        if not got.done():
-            got.set_exception(RuntimeError(self.error or "agy exited before printing a link"))
-        self.done.set()
+    async def _pump(self, seconds):
+        """Read whatever the child printed for up to `seconds` (returns early on EOF)."""
+        loop = asyncio.get_running_loop()
+        end = loop.time() + seconds
+        while loop.time() < end:
+            data = await self._read_some()
+            if data is None:
+                return False
+            await asyncio.sleep(0.1)
+        return True
+
+    async def _read_some(self):
+        import select
+        try:
+            r, _, _ = select.select([self.fd], [], [], 0)
+            if r:
+                d = os.read(self.fd, 65536)
+                if not d:
+                    return None
+                self.raw += d.decode("utf-8", "replace")
+                self.raw = self.raw[-200000:]
+                return d
+        except OSError:
+            return None
+        return b""
+
+    def _alive(self):
+        if self.pid is None:
+            return False
+        try:
+            pid, _ = os.waitpid(self.pid, os.WNOHANG)
+            return pid == 0
+        except ChildProcessError:
+            return False
+
+    def _kill(self):
+        if self.pid:
+            try:
+                os.kill(self.pid, signal.SIGKILL)
+                os.waitpid(self.pid, 0)
+            except (ProcessLookupError, ChildProcessError):
+                pass
+        if self.fd is not None:
+            try:
+                os.close(self.fd)
+            except OSError:
+                pass
+        self.pid = self.fd = None
+
+    def _tail(self):
+        lines = [l.strip() for l in clean(self.raw).split("\n") if l.strip()]
+        return [l[-300:] for l in lines[-6:]]
+
+    # ---- public API -------------------------------------------------------
+    async def start(self, timeout=30):
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        for argv, needs_menu in STRATEGIES:
+            self._spawn(argv)
+            label = "agy " + " ".join(argv)
+            sent_enter = False
+            while loop.time() < deadline:
+                data = await self._read_some()
+                text = clean(self.raw)
+                url = find_url(self.raw)
+                if url:
+                    self.url = url
+                    self.output = self._tail()
+                    self._timeout = asyncio.create_task(self._expire(600))
+                    return url
+                if needs_menu and not sent_enter and "Continue with Google" in text:
+                    os.write(self.fd, b"\r")  # first option is already selected
+                    sent_enter = True
+                if data is None or not self._alive():
+                    break
+                await asyncio.sleep(0.15)
+            self.attempts.append(f"{label}: " + " | ".join(self._tail()[-2:]))
+            self._kill()
+        raise RuntimeError("agy did not print a sign-in link. Tried: " + " ; ".join(self.attempts)[-600:])
 
     async def _expire(self, secs):
         await asyncio.sleep(secs)
         await self.cancel()
 
     async def submit(self, code, timeout=90):
-        if self.proc is None or self.proc.returncode is not None:
+        if self.pid is None or not self._alive():
             raise RuntimeError("sign-in is not waiting for a code. Start it again.")
-        self.proc.stdin.write((code.strip() + "\n").encode())
-        await self.proc.stdin.drain()
-        try:
-            await asyncio.wait_for(self.done.wait(), timeout)
-        except asyncio.TimeoutError:
-            await self.cancel()
-            return False, "Google did not answer in time."
-        return self.ok, self.error
+        code = code.strip()
+        self._code = code
+        mark = len(self.raw)
+        os.write(self.fd, code.encode() + b"\r")
+        loop = asyncio.get_running_loop()
+        end = loop.time() + timeout
+        while loop.time() < end:
+            data = await self._read_some()
+            fresh = clean(self.raw[mark:]).replace(code, "[code]") if code else clean(self.raw[mark:])
+            low = fresh.lower()
+            if "invalid_grant" in low or "state mismatch" in low or "failed" in low or "error:" in low:
+                self.error = _friendly([l for l in fresh.split("\n") if l.strip()])
+                self._kill()
+                return False, self.error
+            if await status_ok(self.agy, self.env):
+                self.ok = True
+                self._kill()
+                self.done.set()
+                return True, None
+            if data is None or not self._alive():
+                # the CLI exited; accept only if it really signed in
+                if await status_ok(self.agy, self.env):
+                    self.ok = True
+                    self.done.set()
+                    return True, None
+                self.error = _friendly([l for l in fresh.split("\n") if l.strip()])
+                return False, self.error
+            await asyncio.sleep(1.0)
+        await self.cancel()
+        return False, "Google did not answer in time."
 
     async def cancel(self):
-        for t in (getattr(self, "_timeout", None),):
-            if t:
-                t.cancel()
-        if self.proc and self.proc.returncode is None:
-            self.proc.kill()
+        if self._timeout:
+            self._timeout.cancel()
+        self._kill()
         self.done.set()
 
 
@@ -83,14 +199,16 @@ def _friendly(lines):
     text = " ".join(lines[-6:])
     if "invalid_grant" in text:
         return "Google rejected that code. Sign in again and paste the new code."
+    if "state mismatch" in text.lower():
+        return "Sign-in failed: that callback link does not belong to this sign-in attempt. Tap Get sign-in link again."
     return "Sign-in failed: " + (lines[-1] if lines else "unknown error")[:200]
 
 
-async def status(agy="agy", env=None):
+async def _run_status(agy, env):
     e = dict(os.environ)
     e.update(env or {})
     p = await asyncio.create_subprocess_exec(agy, "login", "--status", stdout=asyncio.subprocess.PIPE,
-                                             stderr=asyncio.subprocess.STDOUT, env=e)
+                                             stderr=asyncio.subprocess.STDOUT, env=e, stdin=asyncio.subprocess.DEVNULL)
     try:
         out, _ = await asyncio.wait_for(p.communicate(), 30)
     except asyncio.TimeoutError:
@@ -98,5 +216,15 @@ async def status(agy="agy", env=None):
             p.kill()
         except ProcessLookupError:
             pass
-        return False, "Checking the Antigravity sign-in timed out."
-    return p.returncode == 0, out.decode("utf-8", "replace").strip()[:300]
+        return None, "Checking the Antigravity sign-in timed out."
+    return p.returncode, out.decode("utf-8", "replace").strip()[:300]
+
+
+async def status_ok(agy="agy", env=None):
+    rc, _ = await _run_status(agy, env)
+    return rc == 0
+
+
+async def status(agy="agy", env=None):
+    rc, msg = await _run_status(agy, env)
+    return rc == 0, msg
