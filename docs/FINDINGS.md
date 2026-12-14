@@ -205,3 +205,9 @@ Decision: drive agy through **ACP** (structured tool_call/tool_call_update, sess
   - `backend/agyhost/runner.py`: `ensure_agy_installed()` downloads `wallentx/antigravity-cli-termux` `antigravity-termux-standalone.tar.gz` into `~/.local/share/wallentx-agy/agy.va39` and writes an executable `~/.local/bin/agy` wrapper invoking `qemu-aarch64-static -L /usr/aarch64-linux-gnu` with absolute paths (unaffected by per-account `HOME` overrides in `agy_env()`).
   - `notebooks/MotionSalt_Agent_App.ipynb`: pre-installs `tmux qemu-user-static libc6-arm64-cross` in the background setup thread alongside the repo download.
   - `backend/tests/test_wallentx_colab.py`: tests tarball extraction, QEMU wrapper generation, `HOME`-override safety, Termux fallback, and notebook validation.
+
+## 2026-12-14T11:20:30Z OpenCode Round Started
+- Added `opencode_round` queue (Part A: A1-A7 local-first smoothness; Part B: B1-B7 auto-run, API keys, FreeLLMAPI, OpenCode, safety, README, concurrent runtime sharing) to `BUILD_STATE.json`.
+- Confirmed `host-frontend/index.html` placeholder already exists; host does not require web applet work.
+- Local verification note: `backend/tests/test_g1_diagnostics.py` and `test_term_state_files.py` currently import `from tests.test_agyhost import ...`, which in this container is shadowed by an unrelated globally installed `/usr/local/lib/python3.13/dist-packages/tests/__init__.py` unless `backend/tests/__init__.py` exists; JS tests (`node --test app/terminal-js-tests/*.test.js`) pass 2/2 suites (11 assertions).
+- Intent: execute A1 (full network-wait audit of every user action across Android + backend + JS) before implementing A2-A7 and B1-B7.

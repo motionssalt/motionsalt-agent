@@ -3,7 +3,7 @@
   "repo": "motionssalt/motionsalt-agent",
   "goal": "Native Android chat front end to Antigravity CLI (agy) running in Google Colab",
   "status": "in_progress",
-  "current_phase": "terminal_mode",
+  "current_phase": "opencode_round",
   "queue": [
     {
       "id": "1",
@@ -110,8 +110,8 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T10:28:00Z",
-  "last_session_note": "Reverted Termux app migration back to Colab Terminal Mode (signed APK app-v1.0.25 from a295cac, CI run 49263796391) and wired unofficial wallentx/antigravity-cli-termux (agy.va39 via qemu-user-static + libc6-arm64-cross) into Colab runner & notebook.",
+  "last_updated": "2026-12-14T11:20:30Z",
+  "last_session_note": "Started opencode_round (Part A local-first smoothness, Part B auto-run, API keys, FreeLLMAPI, OpenCode, multi-runtime sharing).",
   "fix_round_1": {
     "status": "completed",
     "current_item": null,
@@ -284,5 +284,98 @@
       "Restart or switch to a brand-new Colab runtime with the same account to confirm agy credentials, conversation history, and workdir files restore cleanly from motionssalt/motionsalt-agent-data.",
       "Test Attach upload (types path into terminal), Files browser download/zip, extra keys (Esc/Tab/Ctrl/Alt/arrows), Show Colab / Disconnect after failure, Return to terminal, and themed monochrome icon on launcher."
     ]
+  },
+  "opencode_round": {
+    "status": "in_progress",
+    "started_at": "2026-12-14T11:20:30Z",
+    "current_item": "A1",
+    "queue": [
+      {
+        "id": "A1",
+        "title": "Measure first: audit every action waiting on network",
+        "status": "in_progress",
+        "notes": "Measure typing, scrolling, menus, screen switches, files, chats, settings, startup in docs/FINDINGS.md."
+      },
+      {
+        "id": "A2",
+        "title": "Local-first typing: instant local compose box, bracketed paste + Enter, persistent drafts, direct-key mode, offline send queue",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "A3",
+        "title": "Local-first scrolling and history: large local scrollback, offline scroll/search/select/copy, tmux mouse/alt-screen audit, readable local transcript view",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "A4",
+        "title": "Incremental output sync with sequence numbers, single persistent compressed WS, coalesced redraws",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "A5",
+        "title": "Local cache for file lists, opened files, chat list, chats, settings, model info with last-updated timestamp and offline readability",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "A6",
+        "title": "Background uploads and downloads with progress, resume after drop, non-blocking UI",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "A7",
+        "title": "Non-blocking UI, quiet latency & connection state, automatic reconnect, plus 2s-delay & offline Part A automated tests",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "B1",
+        "title": "agy auto-run (commands + file edits) via supported persistent settings merged on restore + Settings toggle on by default",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "B2",
+        "title": "Settings screen for API keys (Google AI Studio, Groq, OpenRouter, other FreeLLMAPI providers), Keystore-encrypted + data repo synced, test button, provider links, never logged",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "B3",
+        "title": "FreeLLMAPI inside Colab bound to localhost only, pinned version, API-key providers only, failover CI test",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "B4",
+        "title": "OpenCode (pinned official release) in Colab pointed at FreeLLMAPI with permission=allow, agent switcher (Antigravity/OpenCode), session persistence, CI edit+cmd test",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "B5",
+        "title": "Auto-run safety: no PAT/provider keys in agent env or workdir, workspace backup before restore/overwrite, agent cannot delete data repo releases",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "B6",
+        "title": "README: getting each API key and what to do when free limits run out",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "B7",
+        "title": "Team sharing across concurrent Colab runtimes: conflict-safe save/merge, active teammates display, latest restore, two-runtime CI test",
+        "status": "pending",
+        "notes": ""
+      }
+    ],
+    "decisions": [],
+    "known_issues": []
   }
 }
