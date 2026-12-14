@@ -193,6 +193,8 @@ class AgentSessionManager:
         self._subscribers: set[asyncio.Queue] = set()
         self._shutdown_cb: Optional[Callable[[], None]] = None
         self._lock = asyncio.Lock()
+        self.terminal = None        # TerminalManager, set by colab.run / create_app wiring
+        self.term_state = None      # TerminalPersistence, set by /api/v1/term/session
 
     def env(self) -> dict[str, str]:
         return agy_env(str(self.home_dir))
@@ -777,5 +779,16 @@ class AgentSessionManager:
         if self.acp:
             await self.acp.close()
             self.acp = None
+        # Terminal mode: save credentials/conversations/working folder BEFORE the runtime goes away.
+        if self.term_state is not None:
+            try:
+                await asyncio.wait_for(self.term_state.stop(final_save=True), 90)
+            except Exception:  # noqa: BLE001
+                pass
+        if self.terminal is not None:
+            try:
+                await self.terminal.stop()
+            except Exception:  # noqa: BLE001
+                pass
         if self._shutdown_cb:
             self._shutdown_cb()

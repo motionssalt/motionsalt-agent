@@ -43,6 +43,15 @@ class DataStore:
         rel = self.rs.get_release(self.tag("auth"))
         return self.rs.get(rel, "auth.tgz") if rel else None
 
+    # ---- terminal mode state (one release per account: tag a.<acct>.term) ------------------
+    def save_term(self, part, path):
+        with open(path, "rb") as f:
+            self.rs.put(self._release(self.tag("term")), f"{part}.tgz", f, size=_size(path))
+
+    def load_term(self, part):
+        rel = self.rs.get_release(self.tag("term"))
+        return self.rs.get(rel, f"{part}.tgz") if rel else None
+
     # ---- index -----------------------------------------------------------------------------
     def load_index(self):
         rel = self.rs.get_release(self.tag("meta"))

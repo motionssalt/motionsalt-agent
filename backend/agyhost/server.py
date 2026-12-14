@@ -12,6 +12,8 @@ from . import auth
 from .diaglog import LogBuffer
 from .github_store import GitHubError, PublicRepoRefused
 from .runner import AgentSessionManager, agy_version
+from . import termfiles
+from .termstate import open_terminal_session
 from .terminal import TerminalManager, clamp_size
 
 
@@ -285,6 +287,91 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
     async def term_stop():
         await _need_term().stop()
         return {"ok": True}
+
+    # -- account state (credentials, conversations, working folder) ---------------------------
+    @app.post("/api/v1/term/session")
+    async def term_session(req: SessionInitReq):
+        tm = _need_term()
+        log.add_secret(req.github_pat.strip())
+        try:
+            return await open_terminal_session(manager, req.github_pat, req.account_id, req.data_repo, tm.cwd,
+                                               log=log.note)
+        except PublicRepoRefused as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except GitHubError as e:
+            log.note(f"term/session GitHub error: {e}", "ERROR")
+            raise HTTPException(status_code=424, detail=f"Could not reach your data repository: {log.redact(str(e))}")
+        except Exception as e:  # noqa: BLE001
+            log.note(f"term/session failed: {type(e).__name__}: {e}", "ERROR")
+            raise HTTPException(status_code=400, detail=log.redact(str(e)))
+
+    @app.get("/api/v1/term/persist")
+    async def term_persist_status():
+        st = getattr(manager, "term_state", None)
+        return st.status() if st else {"restored": {}, "last_saved": {}, "last_error": "", "has_credentials": False,
+                                       "workdir": _need_term().cwd, "enabled": False}
+
+    @app.post("/api/v1/term/persist/save")
+    async def term_persist_save():
+        st = getattr(manager, "term_state", None)
+        if not st:
+            raise HTTPException(status_code=409, detail="No account session yet. Open the terminal from the app first.")
+        return {"ok": True, "saved": await st.save(force=True)}
+
+    # -- files in the working folder ----------------------------------------------------------
+    @app.post("/api/v1/term/upload")
+    async def term_upload(file: UploadFile = File(...), type: bool = False):
+        tm = _need_term()
+        try:
+            async def _chunks():
+                while True:
+                    c = await file.read(1024 * 1024)
+                    if not c:
+                        return
+                    yield c
+            data = bytearray()
+            async for c in _chunks():
+                data += c
+                if len(data) > termfiles.MAX_UPLOAD:
+                    raise HTTPException(status_code=413, detail="File is larger than 100 MB.")
+            dest = await asyncio.to_thread(termfiles.save_upload, tm.cwd, file.filename or "upload", [bytes(data)])
+        except termfiles.PathEscape as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        typed = False
+        if type and tm.session and tm.session.alive:
+            tm.session.write((termfiles.quote_for_terminal(str(dest)) + " ").encode())
+            typed = True
+        return {"ok": True, "path": str(dest), "name": dest.name, "size": dest.stat().st_size, "typed": typed}
+
+    @app.get("/api/v1/term/files")
+    async def term_files(path: str = ""):
+        tm = _need_term()
+        try:
+            return await asyncio.to_thread(termfiles.list_dir, tm.cwd, path)
+        except termfiles.PathEscape as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except FileNotFoundError:
+            raise HTTPException(status_code=404, detail="Folder not found")
+
+    @app.get("/api/v1/term/files/download")
+    async def term_download(path: str):
+        from starlette.background import BackgroundTask
+        import os as _os
+        tm = _need_term()
+        try:
+            target = termfiles.resolve_inside(tm.cwd, path)
+        except termfiles.PathEscape as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        if not target.exists():
+            raise HTTPException(status_code=404, detail="File not found")
+        if target.is_dir():
+            try:
+                z = await asyncio.to_thread(termfiles.zip_dir, target)
+            except ValueError as e:
+                raise HTTPException(status_code=413, detail=str(e))
+            return FileResponse(z, filename=target.name + ".zip", media_type="application/zip",
+                                background=BackgroundTask(lambda: _os.path.exists(z) and _os.unlink(z)))
+        return FileResponse(path=str(target), filename=target.name)
 
     @app.websocket("/api/v1/term/ws")
     async def term_ws(websocket: WebSocket):

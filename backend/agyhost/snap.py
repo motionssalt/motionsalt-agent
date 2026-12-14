@@ -152,3 +152,72 @@ def safe_extract(tgz_path, dest):
             os.chmod(target, 0o600 if "oauth" in m.name or "token" in m.name else (m.mode & 0o777) or 0o644)
             n += 1
     return n
+
+
+# ---- terminal mode: everything the interactive agy keeps -----------------------------------------
+STATE_SKIP_DIRS = {"builtin", "log", "logs", "crashes", "updater", "cache", "tmp", "plugins", "node_modules", ".cache"}
+CONV_MAX_FILE = 200 * 1024 * 1024
+
+
+def extra_state_roots(home):
+    """Other places a CLI might keep its own credentials on Linux (not scanned for conversations)."""
+    h = Path(home)
+    roots = []
+    for base in (h / ".config", h / ".local" / "share", h):
+        if base.is_dir():
+            roots += [p for p in base.iterdir() if p.is_dir() and re.match(r"\.?(antigravity|agy|jetski)", p.name, re.I)]
+    return roots
+
+
+def terminal_credential_files(home):
+    """agy's own credential/identity files: the known ~/.gemini ones plus any antigravity/agy/jetski dir."""
+    found = list(auth_files(home))
+    for root in extra_state_roots(home):
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if d not in STATE_SKIP_DIRS]
+            for fn in filenames:
+                p = Path(dirpath) / fn
+                if AUTH_NAME_RE.search(fn) and p.is_file() and not p.is_symlink() and p.stat().st_size < 1_000_000:
+                    found.append(p)
+    return sorted(set(found))
+
+
+def terminal_conversation_files(home):
+    """Conversation data: everything under ~/.gemini that is not a credential, a log, a cache or bundled code."""
+    root = Path(home) / ".gemini"
+    creds = set(terminal_credential_files(home))
+    res = []
+    if not root.exists():
+        return res
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in STATE_SKIP_DIRS]
+        for fn in filenames:
+            p = Path(dirpath) / fn
+            if p in creds or p.is_symlink() or not p.is_file() or fn.endswith((".log", ".lock", ".sock")):
+                continue
+            if p.stat().st_size <= CONV_MAX_FILE:
+                res.append(p)
+    return sorted(res)
+
+
+def files_fingerprint(files, content=False):
+    h = hashlib.sha256()
+    n = 0
+    for p in files:
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        h.update(f"{p}|{st.st_size}|{int(st.st_mtime)}".encode())
+        if content:
+            h.update(p.read_bytes())
+        n += 1
+    return h.hexdigest() if n else ""
+
+
+def make_tgz_of(files, root):
+    if not files:
+        return None
+    out = _new_tmp()
+    _tar(files, [str(Path(p).relative_to(root)) for p in files], out)
+    return out
