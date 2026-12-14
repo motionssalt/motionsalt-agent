@@ -1,0 +1,28 @@
+=== Smoke 1: Simulated 429 fallback to real SSH provider ===
+Opening tunnel with Cloudflare (HTTP/2) (attempt 1/4)...
+Cloudflare (HTTP/2) failed (rate_limited): ERR quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed
+Skipping Cloudflare (QUIC): Cloudflare already refused the request this round.
+Opening tunnel with Pinggy (attempt 2/4)...
+Tunnel ready via Pinggy.
+Fallback opened: provider=pinggy label=Pinggy url=https://aitvs-3-42-157-27.run.pinggy-free.link
+PASS authenticated health check via https://aitvs-3-42-157-27.run.pinggy-free.link (session_id=ci_smoke)
+PASS terminal WebSocket round trip via https://aitvs-3-42-157-27.run.pinggy-free.link
+=== Smoke 2: Real default_chain ===
+cloudflared ready: cloudflared version 2026.12.0 (built 2026-12-03-14:52 UTC)
+Opening tunnel with Cloudflare (HTTP/2) (attempt 1/4)...
+Tunnel ready via Cloudflare (HTTP/2).
+Default chain opened: provider=cloudflared label=Cloudflare (HTTP/2) url=https://consecutive-motorcycle-revolution-pod.trycloudflare.com
+retry 1/12: [Errno -2] Name or service not known
+retry 2/12: [Errno -2] Name or service not known
+retry 3/12: [Errno -2] Name or service not known
+retry 4/12: [Errno -2] Name or service not known
+retry 5/12: [Errno -2] Name or service not known
+retry 6/12: [Errno -2] Name or service not known
+retry 7/12: [Errno -2] Name or service not known
+retry 8/12: [Errno -2] Name or service not known
+retry 9/12: [Errno -2] Name or service not known
+retry 10/12: [Errno -2] Name or service not known
+retry 11/12: [Errno -2] Name or service not known
+PASS authenticated health check via https://consecutive-motorcycle-revolution-pod.trycloudflare.com (session_id=ci_smoke)
+PASS terminal WebSocket round trip via https://consecutive-motorcycle-revolution-pod.trycloudflare.com
+ALL TUNNEL SMOKE CHECKS PASSED
