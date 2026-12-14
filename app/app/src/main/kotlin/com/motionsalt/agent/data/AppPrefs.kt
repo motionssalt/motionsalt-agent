@@ -36,4 +36,20 @@ class AppPrefs(ctx: Context) {
     var selectedModelId: String?
         get() = sp.getString("selected_model_id", null)
         set(v) { sp.edit().putString("selected_model_id", v).apply() }
+
+    var terminalDraft: String
+        get() = sp.getString("terminal_draft", "") ?: ""
+        set(v) { sp.edit().putString("terminal_draft", v).apply() }
+
+    var terminalDirectKeyMode: Boolean
+        get() = sp.getBoolean("terminal_direct_key_mode", false)
+        set(v) { sp.edit().putBoolean("terminal_direct_key_mode", v).apply() }
+
+    var terminalSendQueueJson: String
+        get() = sp.getString("terminal_send_queue", "") ?: ""
+        set(v) { sp.edit().putString("terminal_send_queue", v).apply() }
+
+    var chatDraft: String
+        get() = sp.getString("chat_draft", "") ?: ""
+        set(v) { sp.edit().putString("chat_draft", v).apply() }
 }

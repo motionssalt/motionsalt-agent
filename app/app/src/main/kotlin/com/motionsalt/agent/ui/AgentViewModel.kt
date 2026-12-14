@@ -11,11 +11,14 @@ import com.motionsalt.agent.SessionService
 import com.motionsalt.agent.colab.ColabHostManager
 import com.motionsalt.agent.colab.ColabHostState
 import com.motionsalt.agent.data.AgentApiClient
-import com.motionsalt.agent.data.TerminalFileItem
-import com.motionsalt.agent.data.TerminalSessionResult
 import com.motionsalt.agent.data.ApiException
 import com.motionsalt.agent.data.GitHubDataRepoClient
+import com.motionsalt.agent.data.TerminalFileItem
+import com.motionsalt.agent.data.TerminalFilePreview
+import com.motionsalt.agent.data.TerminalSessionResult
 import com.motionsalt.agent.data.ThemeChoice
+import com.motionsalt.agent.data.TransferItem
+import com.motionsalt.agent.data.TransferStatus
 import com.motionsalt.colabhost.ColabAccount
 import com.motionsalt.core.AgentEvent
 import com.motionsalt.core.ChatSummary
@@ -98,15 +101,25 @@ data class AgentUiState(
     val terminalFiles: List<TerminalFileItem> = emptyList(),
     val terminalFilesPath: String = "",
     val terminalFilesRoot: String = "",
+    val filesUpdatedAtMs: Long = 0L,
+    val openedFilePreview: TerminalFilePreview? = null,
+    val openedFileUpdatedAtMs: Long = 0L,
+    val loadingFilePreview: Boolean = false,
     val loadingFiles: Boolean = false,
     val uploadingFiles: Boolean = false,
+    val transfers: List<TransferItem> = emptyList(),
     val termSessionStatus: TerminalSessionResult? = null,
+    val termSettingsUpdatedAtMs: Long = 0L,
+    val chatsUpdatedAtMs: Long = 0L,
+    val modelsUpdatedAtMs: Long = 0L,
 )
 
 class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private val msaApp = app as MsaApp
     private val prefs = msaApp.prefs
     private val patStorage = msaApp.patStorage
+    private val cacheStore = msaApp.cacheStore
+    private val transferManager = msaApp.transferManager
     private val ghClient = GitHubDataRepoClient()
 
     private val _ui = MutableStateFlow(
@@ -117,6 +130,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             patMasked = patStorage.maskedSummary(),
             dataRepo = prefs.dataRepo,
             selectedModelId = prefs.selectedModelId.orEmpty(),
+            pendingDraft = prefs.chatDraft,
         ),
     )
     val ui: StateFlow<AgentUiState> = _ui.asStateFlow()
@@ -126,6 +140,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         onPairingCode = { code -> connectWithCode(code) },
         onDisconnectAlert = { reason, _ ->
             api = null
+            transferManager.setClient(null)
             terminal.disconnect()
             _ui.update { it.copy(errorText = "Colab disconnected: $reason", phase = ConnectionPhase.Disconnected, liveSession = false, liveAccountId = null) }
         },
@@ -143,6 +158,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         scope = viewModelScope,
         onOpenUrl = { url -> onOpenExternalUrl?.invoke(url) },
         onNote = { msg -> note(msg) },
+        prefs = prefs,
+        cacheStore = cacheStore,
     )
 
     private fun note(msg: String) {
@@ -199,6 +216,12 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(colab = cs) }
             }
         }
+        viewModelScope.launch {
+            transferManager.transfers.collect { list ->
+                val busy = list.any { it.status == TransferStatus.Queued || it.status == TransferStatus.Running || it.status == TransferStatus.Retrying }
+                _ui.update { it.copy(transfers = list, uploadingFiles = busy) }
+            }
+        }
         SessionService.onStopRequested = {
             viewModelScope.launch { disconnectAll(stopColab = true) }
         }
@@ -209,6 +232,54 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             activeAccountId = sel
             colabHost.selectAccount(sel)
         }
+        loadAccountCaches(sel ?: "default")
+    }
+
+    private fun currentAccountKey(): String = activeAccountId?.ifBlank { "default" } ?: "default"
+
+    private fun loadAccountCaches(accountId: String) {
+        val acct = accountId.ifBlank { "default" }
+        terminal.bindAccount(acct)
+        viewModelScope.launch(Dispatchers.IO) {
+            val cachedFiles = cacheStore.loadFileListing(acct, "")
+            val cachedChats = cacheStore.loadChatList(acct)
+            val cachedModels = cacheStore.loadModels(acct)
+            val cachedSettings = cacheStore.loadTermSettings(acct)
+            _ui.update { cur ->
+                cur.copy(
+                    terminalFiles = if (cur.terminalFiles.isEmpty() && cachedFiles != null) cachedFiles.value.items else cur.terminalFiles,
+                    terminalFilesRoot = if (cur.terminalFilesRoot.isBlank() && cachedFiles != null) cachedFiles.value.root else cur.terminalFilesRoot,
+                    filesUpdatedAtMs = if (cur.filesUpdatedAtMs == 0L && cachedFiles != null) cachedFiles.updatedAtMs else cur.filesUpdatedAtMs,
+                    chats = if (cur.chats.isEmpty() && cachedChats != null) cachedChats.value else cur.chats,
+                    chatsUpdatedAtMs = if (cur.chatsUpdatedAtMs == 0L && cachedChats != null) cachedChats.updatedAtMs else cur.chatsUpdatedAtMs,
+                    models = if (cur.models.isEmpty() && cachedModels != null) cachedModels.models else cur.models,
+                    selectedModelId = if (cur.selectedModelId.isBlank() && cachedModels != null) cachedModels.selectedModelId else cur.selectedModelId,
+                    modelsUpdatedAtMs = if (cur.modelsUpdatedAtMs == 0L && cachedModels != null) cachedModels.updatedAtMs else cur.modelsUpdatedAtMs,
+                    termSessionStatus = cur.termSessionStatus ?: cachedSettings?.value,
+                    termSettingsUpdatedAtMs = if (cur.termSettingsUpdatedAtMs == 0L && cachedSettings != null) cachedSettings.updatedAtMs else cur.termSettingsUpdatedAtMs,
+                )
+            }
+        }
+    }
+
+    fun openOfflineTerminalCache(account: ColabAccount) {
+        activeAccountId = account.id
+        prefs.selectedAccountId = account.id
+        colabHost.selectAccount(account.id)
+        loadAccountCaches(account.id)
+        _ui.update {
+            it.copy(
+                route = AppRoute.Terminal,
+                offline = true,
+                errorText = null,
+                statusBanner = "Offline cache for ${account.nickname}. Prompts typed here will queue until Colab connects.",
+            )
+        }
+    }
+
+    override fun onCleared() {
+        terminal.destroyWebView()
+        super.onCleared()
     }
 
     fun navigate(route: AppRoute) {
@@ -350,6 +421,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         prefs.selectedAccountId = acctId
         prefs.lastCode = Protocol.encode(pairing)
         prefs.sessionActive = true
+        loadAccountCaches(acctId)
 
         _ui.update {
             it.copy(
@@ -366,10 +438,13 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 note("connecting to backend at ${runCatching { java.net.URI(pairing.url).host }.getOrNull()}")
                 val h = client.health()
                 val agyVer = h.optString("agy_version", "unknown")
+                transferManager.setClient(client)
                 _ui.update { it.copy(phase = ConnectionPhase.RestoringAuth, statusText = "Restoring account login & workspace...") }
                 val termSess = client.openTerminalSession(pat, acctId, _ui.value.dataRepo)
                 note("term/session ok: creds=${termSess.hasCredentials} restored=${termSess.restored}")
                 api = client
+                val now = System.currentTimeMillis()
+                cacheStore.saveTermSettings(acctId, termSess, now)
                 val restoredSummary = buildList {
                     if ((termSess.restored["auth"] ?: 0) > 0) add("credentials")
                     if ((termSess.restored["conv"] ?: 0) > 0) add("conversations")
@@ -389,6 +464,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                         liveAccountId = acctId,
                         offline = false,
                         termSessionStatus = termSess,
+                        termSettingsUpdatedAtMs = now,
                         terminalFilesRoot = termSess.workdir,
                         statusBanner = banner,
                     )
@@ -396,10 +472,12 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.Main) {
                     terminal.attachClient(client)
                 }
+                refreshTerminalFiles("")
             }.onFailure { exc ->
                 val msg = friendly(exc)
                 note("connect failed: $msg")
                 api = null
+                transferManager.setClient(null)
                 _ui.update {
                     it.copy(
                         phase = ConnectionPhase.Error,
@@ -424,6 +502,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         val chosenModel = _ui.value.selectedModelId.takeIf { id -> models.any { it.id == id } }
             ?: models.firstOrNull()?.id.orEmpty()
         prefs.selectedModelId = chosenModel
+        val now = System.currentTimeMillis()
+        val acct = currentAccountKey()
+        cacheStore.saveChatList(acct, chats, now)
+        cacheStore.saveModels(acct, models, chosenModel, now)
 
         _ui.update {
             it.copy(
@@ -432,7 +514,9 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 agyVersion = agyVersion,
                 models = models,
                 selectedModelId = chosenModel,
+                modelsUpdatedAtMs = now,
                 chats = chats,
+                chatsUpdatedAtMs = now,
                 loginUrl = null,
                 loginSubmitting = false,
                 loginError = null,
@@ -601,50 +685,36 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun uploadTerminalAttachments(uris: List<Uri>) {
-        val client = api ?: run {
+        if (api == null) {
             _ui.update { it.copy(errorText = "Connect to Colab first before attaching files.") }
             return
         }
         val cr = msaApp.contentResolver
-        _ui.update { it.copy(uploadingFiles = true, statusBanner = "Uploading ${uris.size} file(s)...") }
-        viewModelScope.launch(Dispatchers.IO) {
-            val uploaded = mutableListOf<String>()
-            var lastErr: String? = null
-            for (uri in uris) {
-                var name = "upload"
-                runCatching {
-                    cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                        if (c.moveToFirst()) {
-                            val ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                            if (ni >= 0) name = c.getString(ni) ?: name
-                        }
+        for (uri in uris) {
+            var name = "upload"
+            var size = -1L
+            runCatching {
+                cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        val si = c.getColumnIndex(OpenableColumns.SIZE)
+                        if (ni >= 0) name = c.getString(ni) ?: name
+                        if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
                     }
                 }
-                val mime = cr.getType(uri) ?: "application/octet-stream"
-                runCatching {
-                    val bytes = cr.openInputStream(uri)?.use { it.readBytes() }
-                        ?: throw java.io.IOException("Could not read selected file")
-                    val res = client.uploadTerminalFile(name, bytes, mime, typePath = true)
-                    uploaded += res.name
-                }.onFailure { e ->
-                    lastErr = friendly(e)
-                }
             }
-            val banner = when {
-                uploaded.isNotEmpty() && lastErr == null -> "Uploaded ${uploaded.joinToString(", ")} and typed path into terminal."
-                uploaded.isNotEmpty() -> "Uploaded ${uploaded.joinToString(", ")}; some failed: $lastErr"
-                else -> null
-            }
-            _ui.update {
-                it.copy(
-                    uploadingFiles = false,
-                    statusBanner = banner,
-                    errorText = if (uploaded.isEmpty()) (lastErr ?: "Upload failed") else it.errorText,
-                )
-            }
-            if (_ui.value.showFilesSheet) {
-                refreshTerminalFiles(_ui.value.terminalFilesPath)
-            }
+            transferManager.startUpload(
+                filename = name,
+                totalBytes = size,
+                openStream = { runCatching { cr.openInputStream(uri) }.getOrNull() },
+                typePath = true,
+                onComplete = { res ->
+                    _ui.update { it.copy(statusBanner = "Uploaded ${res.name} and typed path into terminal.") }
+                    if (_ui.value.showFilesSheet) {
+                        refreshTerminalFiles(_ui.value.terminalFilesPath)
+                    }
+                },
+            )
         }
     }
 
@@ -654,17 +724,37 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshTerminalFiles(relPath: String = "") {
-        val client = api ?: return
+        val acct = currentAccountKey()
+        val cached = cacheStore.loadFileListing(acct, relPath)
+        if (cached != null) {
+            _ui.update {
+                it.copy(
+                    terminalFilesRoot = cached.value.root,
+                    terminalFilesPath = cached.value.path,
+                    terminalFiles = cached.value.items,
+                    filesUpdatedAtMs = cached.updatedAtMs,
+                )
+            }
+        } else {
+            _ui.update { it.copy(terminalFilesPath = relPath) }
+        }
+        val client = api ?: run {
+            _ui.update { it.copy(loadingFiles = false) }
+            return
+        }
         _ui.update { it.copy(loadingFiles = true) }
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { client.listTerminalFiles(relPath) }
                 .onSuccess { listing ->
+                    val now = System.currentTimeMillis()
+                    cacheStore.saveFileListing(acct, listing, now)
                     _ui.update {
                         it.copy(
                             loadingFiles = false,
                             terminalFilesRoot = listing.root,
                             terminalFilesPath = listing.path,
                             terminalFiles = listing.items,
+                            filesUpdatedAtMs = now,
                         )
                     }
                 }
@@ -672,6 +762,66 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                     _ui.update { it.copy(loadingFiles = false, errorText = friendly(e)) }
                 }
         }
+    }
+
+    fun openTerminalFilePreview(relPath: String) {
+        val acct = currentAccountKey()
+        val cached = cacheStore.loadOpenedFile(acct, relPath)
+        if (cached != null) {
+            _ui.update {
+                it.copy(
+                    openedFilePreview = cached.value,
+                    openedFileUpdatedAtMs = cached.updatedAtMs,
+                    loadingFilePreview = api != null,
+                )
+            }
+        } else {
+            _ui.update {
+                it.copy(
+                    openedFilePreview = TerminalFilePreview(
+                        path = relPath,
+                        name = relPath.substringAfterLast('/'),
+                        sizeBytes = 0L,
+                        mtimeSec = 0L,
+                        truncated = false,
+                        content = "",
+                    ),
+                    openedFileUpdatedAtMs = 0L,
+                    loadingFilePreview = api != null,
+                )
+            }
+        }
+        val client = api ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { client.readTerminalFile(relPath) }
+                .onSuccess { preview ->
+                    val now = System.currentTimeMillis()
+                    cacheStore.saveOpenedFile(acct, preview, now)
+                    _ui.update {
+                        if (it.openedFilePreview?.path == relPath) {
+                            it.copy(
+                                openedFilePreview = preview,
+                                openedFileUpdatedAtMs = now,
+                                loadingFilePreview = false,
+                            )
+                        } else {
+                            it
+                        }
+                    }
+                }
+                .onFailure { e ->
+                    _ui.update {
+                        it.copy(
+                            loadingFilePreview = false,
+                            errorText = if (cached == null) friendly(e) else it.errorText,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun closeOpenedFilePreview() {
+        _ui.update { it.copy(openedFilePreview = null, loadingFilePreview = false) }
     }
 
     fun insertTerminalPath(relPath: String) {
@@ -685,6 +835,27 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         terminal.sendRawText("$quoted ")
         terminal.focusTerminal()
     }
+
+    fun downloadTerminalFileToUri(relPath: String, openDestination: () -> OutputStream?, onDone: (Boolean, String) -> Unit) {
+        if (api == null) {
+            onDone(false, "Not connected")
+            return
+        }
+        val displayName = relPath.substringAfterLast('/')
+        transferManager.startDownload(
+            relPath = relPath,
+            displayName = displayName,
+            openDestination = openDestination,
+            onComplete = { ok, msg ->
+                viewModelScope.launch(Dispatchers.Main) {
+                    onDone(ok, msg)
+                }
+            },
+        )
+    }
+
+    fun cancelTransfer(id: String) = transferManager.cancel(id)
+    fun dismissTransfer(id: String) = transferManager.dismiss(id)
 
     fun downloadTerminalFileTo(relPath: String, out: OutputStream, onDone: (Boolean, String) -> Unit) {
         val client = api ?: return onDone(false, "Not connected")
@@ -704,21 +875,30 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshTerminalPersistence() {
         val client = api ?: return
+        val acct = currentAccountKey()
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { client.termPersistStatus() }
-                .onSuccess { st -> _ui.update { it.copy(termSessionStatus = st) } }
+                .onSuccess { st ->
+                    val now = System.currentTimeMillis()
+                    cacheStore.saveTermSettings(acct, st, now)
+                    _ui.update { it.copy(termSessionStatus = st, termSettingsUpdatedAtMs = now) }
+                }
         }
     }
 
     fun saveTerminalStateNow() {
         val client = api ?: return
+        val acct = currentAccountKey()
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val saved = client.saveTerminalStateNow()
                 val st = client.termPersistStatus()
+                val now = System.currentTimeMillis()
+                cacheStore.saveTermSettings(acct, st, now)
                 _ui.update {
                     it.copy(
                         termSessionStatus = st,
+                        termSettingsUpdatedAtMs = now,
                         statusBanner = if (saved.isEmpty()) "Everything is already up to date." else "Saved: ${saved.keys.joinToString(", ")}.",
                     )
                 }
@@ -740,29 +920,40 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 activeAccountId = account.id
                 prefs.selectedAccountId = account.id
                 note("opening saved chats for ${account.nickname} without Colab")
+                val cachedList = cacheStore.loadChatList(account.id)
+                val firstCached = cachedList?.value?.firstOrNull()?.let { cacheStore.loadChatDetail(account.id, it.id) }
                 _ui.update {
                     it.copy(
                         route = AppRoute.Chat,
                         offline = true,
-                        loadingChats = true,
+                        loadingChats = cachedList == null,
                         errorText = null,
-                        chats = emptyList(),
-                        timeline = emptyList(),
-                        currentChatId = null,
-                        currentChatTitle = "Saved chats",
-                        statusText = "Reading saved chats from your data repo...",
+                        chats = cachedList?.value ?: emptyList(),
+                        chatsUpdatedAtMs = cachedList?.updatedAtMs ?: 0L,
+                        timeline = firstCached?.let { c -> TimelineReducer.fromEvents(c.value.events) } ?: emptyList(),
+                        currentChatId = firstCached?.value?.id,
+                        currentChatTitle = firstCached?.value?.title ?: "Saved chats",
+                        statusText = if (cachedList == null) "Reading saved chats from your data repo..." else "",
                     )
                 }
                 val repo = _ui.value.dataRepo
                 viewModelScope.launch(Dispatchers.IO) {
                     runCatching {
                         val list = ghClient.fetchChatList(pat!!, repo, account.id)
-                        _ui.update { it.copy(chats = list, loadingChats = list.isNotEmpty(), statusText = "") }
+                        val now = System.currentTimeMillis()
+                        cacheStore.saveChatList(account.id, list, now)
+                        _ui.update { it.copy(chats = list, chatsUpdatedAtMs = now, loadingChats = list.isNotEmpty(), statusText = "") }
                         if (list.isNotEmpty()) loadOfflineChat(list.first())
                         else _ui.update { it.copy(loadingChats = false, statusBanner = "No saved chats for ${account.nickname} yet. Connect to start one.") }
                     }.onFailure { e ->
                         note("offline chat list failed: ${e.message}")
-                        _ui.update { it.copy(loadingChats = false, statusText = "", errorText = Redaction.redact(e.message ?: "Could not read saved chats.")) }
+                        _ui.update {
+                            it.copy(
+                                loadingChats = false,
+                                statusText = "",
+                                errorText = if (cachedList == null) Redaction.redact(e.message ?: "Could not read saved chats.") else it.errorText,
+                            )
+                        }
                     }
                 }
             }
@@ -772,8 +963,23 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadOfflineChat(summary: ChatSummary) {
         val pat = patStorage.loadPat() ?: return
         val acct = activeAccountId ?: return
+        val cached = cacheStore.loadChatDetail(acct, summary.id)
+        if (cached != null) {
+            _ui.update {
+                it.copy(
+                    loadingChats = false,
+                    currentChatId = summary.id,
+                    currentChatTitle = cached.value.title.ifBlank { summary.title },
+                    timeline = TimelineReducer.fromEvents(cached.value.events),
+                    saveStatusText = "Cached (${LocalCacheStore.formatUpdatedAgo(cached.updatedAtMs)})",
+                    isStreaming = false,
+                )
+            }
+        }
         runCatching {
             val stored = ghClient.fetchChat(pat, _ui.value.dataRepo, acct, summary)
+            val now = System.currentTimeMillis()
+            cacheStore.saveChatEvents(acct, summary.id, stored.title.ifBlank { summary.title }, stored.model, stored.events, now)
             _ui.update {
                 it.copy(
                     loadingChats = false,
@@ -786,7 +992,12 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             }
         }.onFailure { e ->
             note("offline chat failed: ${e.message}")
-            _ui.update { it.copy(loadingChats = false, errorText = Redaction.redact(e.message ?: "Could not read this chat.")) }
+            _ui.update {
+                it.copy(
+                    loadingChats = false,
+                    errorText = if (cached == null) Redaction.redact(e.message ?: "Could not read this chat.") else it.errorText,
+                )
+            }
         }
     }
 
@@ -818,9 +1029,25 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun openChatInternal(client: AgentApiClient, chatId: String) {
+        val acct = currentAccountKey()
+        val cached = cacheStore.loadChatDetail(acct, chatId)
+        if (cached != null) {
+            _ui.update {
+                it.copy(
+                    loadingChats = false,
+                    currentChatId = cached.value.id,
+                    currentChatTitle = cached.value.title,
+                    timeline = TimelineReducer.fromEvents(cached.value.events),
+                    saveStatusText = "Cached (${LocalCacheStore.formatUpdatedAgo(cached.updatedAtMs)})",
+                )
+            }
+        }
         val res = client.openChat(chatId)
         val mergedModels = res.models.ifEmpty { _ui.value.models }
         val chosen = res.model.ifBlank { _ui.value.selectedModelId }.ifBlank { mergedModels.firstOrNull()?.id.orEmpty() }
+        val now = System.currentTimeMillis()
+        cacheStore.saveChatEvents(acct, res.chatId, res.title, chosen, res.events, now)
+        cacheStore.saveModels(acct, mergedModels, chosen, now)
         _ui.update {
             it.copy(
                 loadingChats = false,
@@ -829,6 +1056,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 timeline = TimelineReducer.fromEvents(res.events),
                 models = mergedModels,
                 selectedModelId = chosen,
+                modelsUpdatedAtMs = now,
                 workspaceFiles = res.files,
                 saveStatusText = "Restored",
                 isStreaming = false,
@@ -1024,6 +1252,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         webSocket = null
         val client = api
         api = null
+        transferManager.setClient(null)
         prefs.sessionActive = false
         if (stopColab) {
             prefs.lastCode = null

@@ -1,6 +1,5 @@
 package com.motionsalt.agent.ui
 
-import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -13,20 +12,34 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Web
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,7 +52,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,18 +67,28 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.motionsalt.agent.data.LocalCacheStore
 import com.motionsalt.agent.data.ThemeChoice
+import com.motionsalt.agent.data.TransferDirection
+import com.motionsalt.agent.data.TransferItem
+import com.motionsalt.agent.data.TransferStatus
+import com.motionsalt.agent.ui.theme.MsaMono
 import com.motionsalt.core.ConnectionPhase
+import com.motionsalt.core.QueuedTerminalSend
+import com.motionsalt.core.SendQueueState
 import com.motionsalt.core.TerminalKey
+import kotlinx.coroutines.launch
 
 @Composable
 fun TerminalScreen(
@@ -85,6 +110,9 @@ fun TerminalScreen(
     LaunchedEffect(isDark) {
         vm.terminal.setDark(isDark)
     }
+
+    var showSearchBar by remember { mutableStateOf(false) }
+    var showTranscriptSheet by remember { mutableStateOf(false) }
 
     TerminalScreenContent(
         ui = ui,
@@ -122,6 +150,19 @@ fun TerminalScreen(
             val txt = clipboard.getText()?.text.orEmpty()
             if (txt.isNotEmpty()) vm.terminal.pasteText(txt)
         },
+        onDraftChange = { vm.terminal.updateDraft(it) },
+        onSendCompose = { vm.terminal.submitComposeText() },
+        onCancelQueued = { id -> vm.terminal.cancelQueuedSend(id) },
+        onToggleDirectKeys = { vm.terminal.setDirectKeyMode(!term.directKeyMode) },
+        showSearch = showSearchBar,
+        onToggleSearch = {
+            showSearchBar = !showSearchBar
+            if (!showSearchBar) vm.terminal.clearSearch()
+        },
+        onSearchQuery = { q, dir -> vm.terminal.searchTerminal(q, dir) },
+        onOpenTranscript = { showTranscriptSheet = true },
+        onCancelTransfer = { id -> vm.cancelTransfer(id) },
+        onDismissTransfer = { id -> vm.dismissTransfer(id) },
         terminalViewport = { modifier ->
             TerminalWebViewHost(
                 controller = vm.terminal,
@@ -135,12 +176,22 @@ fun TerminalScreen(
                     ui = ui,
                     onRefresh = { vm.refreshTerminalFiles(ui.terminalFilesPath) },
                     onNavigateDir = { dir -> vm.refreshTerminalFiles(dir) },
+                    onOpenFile = { path -> vm.openTerminalFilePreview(path) },
                     onInsertPath = { fullOrRel ->
                         vm.insertTerminalPath(fullOrRel)
                         vm.closeWorkspaceFilesSheet()
                     },
                     onDownload = onExportFile,
+                    onDismissOpenedFile = { vm.closeOpenedFilePreview() },
                     onDismiss = { vm.closeWorkspaceFilesSheet() },
+                )
+            }
+            if (showTranscriptSheet) {
+                LocalTranscriptSheet(
+                    lines = term.transcriptLines,
+                    updatedAtMs = term.transcriptUpdatedAtMs,
+                    onCopyAll = { copyToClipboard(ctx, "Terminal transcript", vm.terminal.transcriptText()) },
+                    onDismiss = { showTranscriptSheet = false },
                 )
             }
         },
@@ -154,21 +205,11 @@ private fun TerminalWebViewHost(
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
-    val webView = remember(ctx) {
-        WebView(ctx).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-        }
-    }
+    val webView = remember(controller) { controller.acquireWebView(ctx, isDark) }
     DisposableEffect(webView) {
-        controller.attachWebView(webView, isDark)
         onDispose {
-            controller.detachWebView(webView)
-            webView.stopLoading()
-            webView.removeJavascriptInterface("Android")
-            webView.destroy()
+            // Keep WebView, xterm scrollback, and WS alive when switching to Home/Settings/Colab.
+            controller.releaseHostOnly(webView)
         }
     }
     AndroidView(
@@ -205,6 +246,16 @@ fun TerminalScreenContent(
     onToggleAlt: () -> Unit,
     onCtrlC: () -> Unit,
     onPaste: () -> Unit,
+    onDraftChange: (String) -> Unit = {},
+    onSendCompose: () -> Unit = {},
+    onCancelQueued: (String) -> Unit = {},
+    onToggleDirectKeys: () -> Unit = {},
+    showSearch: Boolean = false,
+    onToggleSearch: () -> Unit = {},
+    onSearchQuery: (String, Int) -> Unit = { _, _ -> },
+    onOpenTranscript: () -> Unit = {},
+    onCancelTransfer: (String) -> Unit = {},
+    onDismissTransfer: (String) -> Unit = {},
     terminalViewport: @Composable (Modifier) -> Unit,
     filesSheetContent: @Composable () -> Unit = {},
 ) {
@@ -231,21 +282,25 @@ fun TerminalScreenContent(
                                 term.errorMessage != null -> term.errorMessage
                                 ui.phase == ConnectionPhase.ConnectingBackend || ui.phase == ConnectionPhase.RestoringAuth -> ui.statusText
                                 term.exitedCode != null -> "agy exited (${term.exitedCode}) - tap Restart"
+                                term.connectionState == TerminalConnectionState.Reconnecting -> "Reconnecting automatically..."
                                 term.connecting -> "Connecting terminal..."
                                 term.connected -> buildString {
                                     append("Connected")
+                                    if (term.latencyMs != null) append(" · ${term.latencyMs} ms")
                                     if (ui.agyVersion.isNotBlank() && ui.agyVersion != "unknown") {
                                         append(" · agy ${ui.agyVersion}")
                                     }
                                     if (term.tmux) append(" · tmux")
                                 }
-                                else -> ui.statusText.ifBlank { "Disconnected" }
+                                else -> ui.statusText.ifBlank { "Offline · local cache" }
                             }
                             Text(
                                 text = sub,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (term.errorMessage != null || term.exitedCode != null) {
                                     MaterialTheme.colorScheme.error
+                                } else if (term.connectionState == TerminalConnectionState.Reconnecting) {
+                                    MaterialTheme.colorScheme.secondary
                                 } else {
                                     MaterialTheme.colorScheme.primary
                                 },
@@ -255,10 +310,16 @@ fun TerminalScreenContent(
                         }
                     },
                     actions = {
+                        IconButton(onClick = onToggleSearch) {
+                            Icon(Icons.Default.Search, contentDescription = "Search scrollback")
+                        }
+                        IconButton(onClick = onOpenTranscript) {
+                            Icon(Icons.Default.Description, contentDescription = "Readable transcript")
+                        }
                         IconButton(onClick = onPickAttachments, enabled = ui.liveSession) {
                             Icon(Icons.Default.AttachFile, contentDescription = "Attach file")
                         }
-                        IconButton(onClick = onOpenFiles, enabled = ui.liveSession) {
+                        IconButton(onClick = onOpenFiles) {
                             Icon(Icons.Default.Folder, contentDescription = "Working folder")
                         }
                         IconButton(onClick = onShowColab) {
@@ -270,12 +331,20 @@ fun TerminalScreenContent(
                             }
                             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                                 DropdownMenuItem(
+                                    text = { Text(if (term.directKeyMode) "Switch to Compose box" else "Direct key mode") },
+                                    onClick = { showMenu = false; onToggleDirectKeys() },
+                                )
+                                DropdownMenuItem(
                                     text = { Text("Keyboard") },
                                     onClick = { showMenu = false; onFocusKeyboard() },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Copy selection") },
                                     onClick = { showMenu = false; onCopySelection() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Readable transcript") },
+                                    onClick = { showMenu = false; onOpenTranscript() },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Scroll to bottom") },
@@ -318,9 +387,29 @@ fun TerminalScreenContent(
 
                 if (ui.phase == ConnectionPhase.ConnectingBackend ||
                     ui.phase == ConnectionPhase.RestoringAuth ||
-                    (ui.liveSession && term.connecting)
+                    (ui.liveSession && term.connecting && term.connectionState == TerminalConnectionState.Connecting)
                 ) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
+                if (showSearch) {
+                    TerminalLocalSearchBar(
+                        query = term.searchQuery,
+                        matchIndex = term.searchMatchIndex,
+                        matchTotal = term.searchMatchTotal,
+                        onQueryChange = { onSearchQuery(it, 1) },
+                        onPrev = { onSearchQuery(term.searchQuery, -1) },
+                        onNext = { onSearchQuery(term.searchQuery, 1) },
+                        onClose = onToggleSearch,
+                    )
+                }
+
+                if (ui.transfers.isNotEmpty()) {
+                    TransfersProgressStrip(
+                        transfers = ui.transfers,
+                        onCancel = onCancelTransfer,
+                        onDismiss = onDismissTransfer,
+                    )
                 }
 
                 if (ui.statusBanner != null) {
@@ -339,7 +428,7 @@ fun TerminalScreenContent(
                     }
                 }
 
-                if (ui.errorText != null || ui.phase == ConnectionPhase.Error || ui.phase == ConnectionPhase.Disconnected) {
+                if (ui.errorText != null || ui.phase == ConnectionPhase.Error) {
                     Surface(
                         color = MaterialTheme.colorScheme.errorContainer,
                         modifier = Modifier.fillMaxWidth(),
@@ -410,7 +499,24 @@ fun TerminalScreenContent(
         ) {
             terminalViewport(Modifier.weight(1f).fillMaxWidth())
 
+            if (term.queuedSends.isNotEmpty()) {
+                QueuedSendsStrip(
+                    queued = term.queuedSends,
+                    connected = term.connected,
+                    onCancel = onCancelQueued,
+                )
+            }
+
             HorizontalDivider()
+
+            TerminalComposeOrKeysBar(
+                draftText = term.draftText,
+                directKeyMode = term.directKeyMode,
+                connected = term.connected,
+                onDraftChange = onDraftChange,
+                onSend = onSendCompose,
+                onToggleDirectKeys = onToggleDirectKeys,
+            )
 
             TerminalExtraKeysBar(
                 ctrlActive = term.ctrlActive,
@@ -426,6 +532,276 @@ fun TerminalScreenContent(
     }
 
     filesSheetContent()
+}
+
+@Composable
+private fun TerminalLocalSearchBar(
+    query: String,
+    matchIndex: Int,
+    matchTotal: Int,
+    onQueryChange: (String) -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("Find in scrollback (local)") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = if (query.isBlank()) "" else "$matchIndex/$matchTotal",
+                style = MaterialTheme.typography.labelMedium,
+            )
+            IconButton(onClick = onPrev, enabled = matchTotal > 0, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Previous match")
+            }
+            IconButton(onClick = onNext, enabled = matchTotal > 0, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next match")
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Close, contentDescription = "Close search")
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransfersProgressStrip(
+    transfers: List<TransferItem>,
+    onCancel: (String) -> Unit,
+    onDismiss: (String) -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            transfers.takeLast(3).forEach { t ->
+                val verb = if (t.direction == TransferDirection.Upload) "Upload" else "Download"
+                val detail = when (t.status) {
+                    TransferStatus.Queued -> "Queued"
+                    TransferStatus.Running -> {
+                        val sizePart = if (t.totalBytes > 0L) "${formatBytes(t.bytesDone)} / ${formatBytes(t.totalBytes)}" else formatBytes(t.bytesDone)
+                        "$verb · $sizePart"
+                    }
+                    TransferStatus.Retrying -> t.errorMessage ?: "Resuming..."
+                    TransferStatus.Completed -> "$verb complete"
+                    TransferStatus.Failed -> t.errorMessage ?: "$verb failed"
+                    TransferStatus.Cancelled -> "Cancelled"
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("${t.name} · $detail", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (t.status == TransferStatus.Running || t.status == TransferStatus.Retrying) {
+                            val frac = t.progressFraction
+                            if (frac != null) {
+                                LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+                            }
+                        }
+                    }
+                    if (t.status == TransferStatus.Running || t.status == TransferStatus.Queued || t.status == TransferStatus.Retrying) {
+                        TextButton(onClick = { onCancel(t.id) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+                            Text("Cancel")
+                        }
+                    } else {
+                        IconButton(onClick = { onDismiss(t.id) }, modifier = Modifier.size(24.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Dismiss transfer", modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueuedSendsStrip(
+    queued: List<QueuedTerminalSend>,
+    connected: Boolean,
+    onCancel: (String) -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            queued.forEach { q ->
+                val statusLabel = when {
+                    q.state == SendQueueState.Sending -> "Sending"
+                    !connected -> "Queued (offline)"
+                    else -> "Queued"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "$statusLabel: ${q.text.replace('\n', ' ')}",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { onCancel(q.id) }, modifier = Modifier.size(24.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Cancel queued prompt", modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TerminalComposeOrKeysBar(
+    draftText: String,
+    directKeyMode: Boolean,
+    connected: Boolean,
+    onDraftChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onToggleDirectKeys: () -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+        if (directKeyMode) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    "Direct key mode (menus & raw keys)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onToggleDirectKeys,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.height(32.dp),
+                ) {
+                    Text("Compose box", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onToggleDirectKeys,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.height(38.dp),
+                ) {
+                    Text("Keys", style = MaterialTheme.typography.labelMedium)
+                }
+                OutlinedTextField(
+                    value = draftText,
+                    onValueChange = onDraftChange,
+                    placeholder = {
+                        Text(if (connected) "Type prompt locally..." else "Draft prompt (queues offline)...")
+                    },
+                    maxLines = 4,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { if (draftText.isNotBlank()) onSend() }),
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = onSend,
+                    enabled = draftText.isNotBlank(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send prompt", modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LocalTranscriptSheet(
+    lines: List<String>,
+    updatedAtMs: Long,
+    onCopyAll: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(lines, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) lines else lines.filter { it.lowercase().contains(q) }
+    }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Readable transcript (local)", style = MaterialTheme.typography.titleMedium)
+                    val stamp = if (updatedAtMs > 0L) "Updated ${LocalCacheStore.formatUpdatedAgo(updatedAtMs)}" else "Offline buffer"
+                    Text(stamp, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                OutlinedButton(onClick = onCopyAll) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Copy all")
+                }
+            }
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search transcript (offline)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (filtered.isEmpty()) {
+                Text(
+                    "No transcript lines matching filter.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 24.dp),
+                )
+            } else {
+                SelectionContainer {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 160.dp, max = 380.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        itemsIndexed(filtered) { _, line ->
+                            Text(line, style = MsaMono)
+                        }
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            if (filtered.isNotEmpty()) listState.scrollToItem(filtered.lastIndex)
+                        }
+                    }) {
+                        Text("Jump to bottom")
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
 }
 
 @Composable

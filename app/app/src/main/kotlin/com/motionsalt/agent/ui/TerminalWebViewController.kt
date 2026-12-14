@@ -14,11 +14,16 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.motionsalt.agent.data.AgentApiClient
+import com.motionsalt.agent.data.AppPrefs
+import com.motionsalt.agent.data.LocalCacheStore
+import com.motionsalt.core.QueuedTerminalSend
 import com.motionsalt.core.TermControlEvent
 import com.motionsalt.core.TerminalKey
 import com.motionsalt.core.TerminalKeys
 import com.motionsalt.core.TerminalModes
 import com.motionsalt.core.TerminalProtocol
+import com.motionsalt.core.TerminalSendQueue
+import com.motionsalt.core.TerminalTranscriptBuffer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,13 +32,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.WebSocket
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import kotlin.math.min
+
+enum class TerminalConnectionState {
+    Offline,
+    Connecting,
+    Connected,
+    Reconnecting,
+}
 
 data class TerminalUiState(
     val connected: Boolean = false,
     val connecting: Boolean = false,
+    val connectionState: TerminalConnectionState = TerminalConnectionState.Offline,
+    val latencyMs: Int? = null,
     val alive: Boolean = false,
     val tmux: Boolean = false,
     val exitedCode: Int? = null,
@@ -46,6 +63,14 @@ data class TerminalUiState(
     val signInUrls: List<String> = emptyList(),
     val dismissedSignInUrls: Set<String> = emptySet(),
     val errorMessage: String? = null,
+    val draftText: String = "",
+    val directKeyMode: Boolean = false,
+    val queuedSends: List<QueuedTerminalSend> = emptyList(),
+    val transcriptLines: List<String> = emptyList(),
+    val transcriptUpdatedAtMs: Long = 0L,
+    val searchQuery: String = "",
+    val searchMatchTotal: Int = 0,
+    val searchMatchIndex: Int = 0,
 ) {
     val activeSignInUrl: String?
         get() = signInUrls.firstOrNull { it !in dismissedSignInUrls }
@@ -55,9 +80,19 @@ class TerminalWebViewController(
     private val scope: CoroutineScope,
     private val onOpenUrl: (String) -> Unit,
     private val onNote: (String) -> Unit,
+    private val prefs: AppPrefs? = null,
+    private val cacheStore: LocalCacheStore? = null,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val _state = MutableStateFlow(TerminalUiState())
+    private val sendQueue = TerminalSendQueue()
+    private val transcriptBuffer = TerminalTranscriptBuffer(maxLines = 5000)
+
+    private val _state = MutableStateFlow(
+        TerminalUiState(
+            draftText = prefs?.terminalDraft.orEmpty(),
+            directKeyMode = prefs?.terminalDirectKeyMode ?: false,
+        ),
+    )
     val state: StateFlow<TerminalUiState> = _state.asStateFlow()
 
     private var webView: WebView? = null
@@ -65,17 +100,105 @@ class TerminalWebViewController(
     private var webReady = false
     private var isDarkTheme = true
 
+    private var activeAccountId: String = "default"
     private var activeClient: AgentApiClient? = null
     private var webSocket: WebSocket? = null
     private var reconnectJob: Job? = null
+    private var pingJob: Job? = null
+    private var persistJob: Job? = null
+    private var reconnectAttempts = 0
     private var lastSeq: Long = -1L
+    private var compressedProtocol = false
+    private var pendingResetOnHello = false
+    private var wroteCachedScrollback = false
 
     private val writeLock = Any()
     private val pendingBytes = ByteArrayOutputStream()
     private var flushScheduled = false
 
+    private val scrollbackLock = Any()
+    private val localRawScrollback = ByteArrayOutputStream()
+
+    init {
+        val savedQueue = prefs?.terminalSendQueueJson.orEmpty()
+        if (savedQueue.isNotBlank()) {
+            sendQueue.loadJson(savedQueue)
+            _state.update { it.copy(queuedSends = sendQueue.snapshot()) }
+        }
+    }
+
     private fun themeBgInt(dark: Boolean): Int =
         if (dark) 0xFF0A0E14.toInt() else 0xFFFAFBFD.toInt()
+
+    fun bindAccount(accountId: String) {
+        activeAccountId = accountId.ifBlank { "default" }
+        val store = cacheStore ?: return
+        scope.launch(Dispatchers.IO) {
+            val cachedT = store.loadTranscriptJson(activeAccountId)
+            val cachedRaw = store.loadRawScrollback(activeAccountId)
+            if (cachedT != null) {
+                transcriptBuffer.loadJson(cachedT.value)
+            } else {
+                transcriptBuffer.clear()
+            }
+            synchronized(scrollbackLock) {
+                localRawScrollback.reset()
+                if (cachedRaw.isNotEmpty()) {
+                    localRawScrollback.write(cachedRaw)
+                }
+            }
+            _state.update {
+                it.copy(
+                    transcriptLines = transcriptBuffer.snapshotLines(),
+                    transcriptUpdatedAtMs = cachedT?.updatedAtMs ?: 0L,
+                )
+            }
+            if (cachedRaw.isNotEmpty() && activeClient == null && !wroteCachedScrollback) {
+                mainHandler.post {
+                    if (webReady && activeClient == null && !wroteCachedScrollback) {
+                        wroteCachedScrollback = true
+                        enqueueOutput(cachedRaw)
+                    }
+                }
+            }
+        }
+    }
+
+    fun acquireWebView(ctx: Context, dark: Boolean): WebView {
+        val existing = webView
+        if (existing != null) {
+            (existing.parent as? ViewGroup)?.removeView(existing)
+            setDark(dark)
+            if (webReady) {
+                evalJs("window.msaTerm&&window.msaTerm.flushNow&&window.msaTerm.flushNow();window.msaTerm&&window.msaTerm.fit()")
+            }
+            return existing
+        }
+        val created = WebView(ctx).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+        attachWebView(created, dark)
+        return created
+    }
+
+    /** Detach from Compose ViewGroup on route switch without destroying WebView, scrollback, or WS. */
+    fun releaseHostOnly(wv: WebView) {
+        if (webView === wv) {
+            (wv.parent as? ViewGroup)?.removeView(wv)
+        }
+    }
+
+    fun destroyWebView() {
+        val wv = webView ?: return
+        detachWebView(wv)
+        (wv.parent as? ViewGroup)?.removeView(wv)
+        wv.stopLoading()
+        wv.removeJavascriptInterface("Android")
+        wv.destroy()
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun attachWebView(wv: WebView, dark: Boolean) {
@@ -86,6 +209,7 @@ class TerminalWebViewController(
         isDarkTheme = dark
         webView = wv
         webReady = false
+        wroteCachedScrollback = false
         if (wv.layoutParams == null) {
             wv.layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -157,10 +281,13 @@ class TerminalWebViewController(
     fun attachClient(client: AgentApiClient) {
         if (activeClient !== client) {
             lastSeq = -1L
+            reconnectAttempts = 0
+            pendingResetOnHello = false
             _state.update {
                 it.copy(
                     connected = false,
                     connecting = true,
+                    connectionState = TerminalConnectionState.Connecting,
                     exitedCode = null,
                     errorMessage = null,
                     signInUrls = emptyList(),
@@ -177,24 +304,37 @@ class TerminalWebViewController(
     fun disconnect() {
         activeClient = null
         lastSeq = -1L
+        reconnectAttempts = 0
         closeSocketOnly()
+        sendQueue.resetSendingToQueued()
+        persistQueue()
         _state.update {
             it.copy(
                 connected = false,
                 connecting = false,
+                connectionState = TerminalConnectionState.Offline,
+                latencyMs = null,
                 alive = false,
                 exitedCode = null,
                 ctrlActive = false,
                 altActive = false,
                 signInUrls = emptyList(),
                 errorMessage = null,
+                queuedSends = sendQueue.snapshot(),
             )
         }
     }
 
     fun reconnectNow() {
         val client = activeClient ?: return
-        _state.update { it.copy(connecting = true, errorMessage = null) }
+        reconnectAttempts = 0
+        _state.update {
+            it.copy(
+                connecting = true,
+                connectionState = TerminalConnectionState.Connecting,
+                errorMessage = null,
+            )
+        }
         if (webReady) {
             openSocket(useSince = lastSeq >= 0)
         } else {
@@ -204,13 +344,21 @@ class TerminalWebViewController(
 
     fun restartProcess() {
         val client = activeClient ?: return
-        _state.update { it.copy(connecting = true, errorMessage = null, exitedCode = null) }
+        _state.update {
+            it.copy(
+                connecting = true,
+                connectionState = TerminalConnectionState.Connecting,
+                errorMessage = null,
+                exitedCode = null,
+            )
+        }
         scope.launch(Dispatchers.IO) {
             runCatching {
                 val s = _state.value
                 client.termStart(s.cols, s.rows, restart = true)
             }.onSuccess {
                 lastSeq = -1L
+                pendingResetOnHello = true
                 mainHandler.post {
                     if (webReady) evalJs("window.msaTerm&&window.msaTerm.reset()")
                     openSocket(useSince = false)
@@ -221,6 +369,65 @@ class TerminalWebViewController(
         }
     }
 
+    // ---- A2: Local compose, drafts, direct-key toggle, offline send queue ----
+    fun updateDraft(text: String) {
+        prefs?.terminalDraft = text
+        _state.update { it.copy(draftText = text) }
+    }
+
+    fun setDirectKeyMode(enabled: Boolean) {
+        prefs?.terminalDirectKeyMode = enabled
+        _state.update { it.copy(directKeyMode = enabled) }
+        if (enabled) focusTerminal()
+    }
+
+    fun submitComposeText(overrideText: String? = null) {
+        val raw = overrideText ?: _state.value.draftText
+        if (raw.isBlank()) return
+        if (overrideText == null) {
+            prefs?.terminalDraft = ""
+        }
+        transcriptBuffer.appendUserPrompt(raw)
+        val item = sendQueue.enqueue(raw)
+        persistQueue()
+        _state.update {
+            it.copy(
+                draftText = if (overrideText == null) "" else it.draftText,
+                queuedSends = sendQueue.snapshot(),
+                transcriptLines = transcriptBuffer.snapshotLines(),
+                transcriptUpdatedAtMs = System.currentTimeMillis(),
+            )
+        }
+        schedulePersistLocal()
+        drainSendQueue()
+    }
+
+    fun cancelQueuedSend(id: String) {
+        if (sendQueue.cancel(id)) {
+            persistQueue()
+            _state.update { it.copy(queuedSends = sendQueue.snapshot()) }
+        }
+    }
+
+    private fun drainSendQueue() {
+        val ws = webSocket
+        if (!_state.value.connected || ws == null) return
+        val next = sendQueue.nextPending() ?: return
+        if (!sendQueue.markSending(next.id)) return
+        _state.update { it.copy(queuedSends = sendQueue.snapshot()) }
+        val submit = TerminalKeys.encodeComposeSubmit(next.text, bracketedPaste = true)
+        val sent = ws.send(TerminalProtocol.inputWithIdJson(next.id, submit.pastePayload, enter = true))
+        if (!sent) {
+            sendQueue.resetSendingToQueued()
+            _state.update { it.copy(queuedSends = sendQueue.snapshot()) }
+        }
+    }
+
+    private fun persistQueue() {
+        prefs?.terminalSendQueueJson = sendQueue.toJson()
+    }
+
+    // ---- Keys & terminal controls ----
     fun toggleCtrl() {
         _state.update { it.copy(ctrlActive = !it.ctrlActive) }
     }
@@ -236,17 +443,22 @@ class TerminalWebViewController(
             _state.update { it.copy(ctrlActive = false, altActive = false) }
         }
         sendInput(seq)
-        focusTerminal()
+        if (s.directKeyMode) focusTerminal()
     }
 
     fun pressCtrlC() {
         _state.update { it.copy(ctrlActive = false, altActive = false) }
         sendInput("\u0003")
-        focusTerminal()
+        if (_state.value.directKeyMode) focusTerminal()
     }
 
     fun pasteText(rawText: String) {
         if (rawText.isEmpty()) return
+        if (!_state.value.directKeyMode) {
+            val current = _state.value.draftText
+            updateDraft(if (current.isEmpty()) rawText else "$current$rawText")
+            return
+        }
         val encoded = TerminalKeys.encodePaste(rawText, _state.value.modes.bracketedPaste)
         sendInput(encoded)
         focusTerminal()
@@ -254,6 +466,11 @@ class TerminalWebViewController(
 
     fun sendRawText(text: String) {
         if (text.isEmpty()) return
+        if (!_state.value.directKeyMode && webSocket == null) {
+            val cur = _state.value.draftText
+            updateDraft(if (cur.isEmpty()) text else "$cur $text")
+            return
+        }
         sendInput(text)
     }
 
@@ -275,15 +492,40 @@ class TerminalWebViewController(
         }
     }
 
+    fun searchTerminal(query: String, dir: Int = 1) {
+        _state.update { it.copy(searchQuery = query) }
+        val wv = webView ?: return
+        val quoted = JSONObject.quote(query)
+        mainHandler.post {
+            wv.evaluateJavascript("window.msaTerm?window.msaTerm.search($quoted,$dir):'{}'") { raw ->
+                val obj = runCatching { JSONObject(decodeJsString(raw)) }.getOrNull() ?: return@evaluateJavascript
+                _state.update {
+                    it.copy(
+                        searchMatchTotal = obj.optInt("total", 0),
+                        searchMatchIndex = obj.optInt("index", 0),
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearSearch() {
+        _state.update { it.copy(searchQuery = "", searchMatchTotal = 0, searchMatchIndex = 0) }
+        if (webReady) evalJs("window.msaTerm&&window.msaTerm.clearSearch()")
+    }
+
     fun copySelection(onResult: (String) -> Unit) {
         val wv = webView ?: return onResult("")
         mainHandler.post {
             wv.evaluateJavascript("window.msaTerm?window.msaTerm.selection():''") { raw ->
-                val cleaned = decodeJsString(raw)
-                onResult(cleaned)
+                onResult(decodeJsString(raw))
             }
         }
     }
+
+    fun transcriptText(): String = transcriptBuffer.text()
+
+    fun searchTranscript(query: String): List<Int> = transcriptBuffer.search(query)
 
     fun focusTerminal() {
         val wv = webView ?: return
@@ -295,9 +537,12 @@ class TerminalWebViewController(
         }
     }
 
+    // ---- WebSocket & incremental sync ----
     private fun closeSocketOnly() {
         reconnectJob?.cancel()
         reconnectJob = null
+        pingJob?.cancel()
+        pingJob = null
         webSocket?.close(1000, "detach")
         webSocket = null
     }
@@ -307,22 +552,43 @@ class TerminalWebViewController(
         closeSocketOnly()
         val s = _state.value
         val sinceArg = if (useSince && lastSeq >= 0L) lastSeq else null
-        _state.update { it.copy(connecting = true, errorMessage = null) }
+        _state.update {
+            it.copy(
+                connecting = true,
+                connectionState = if (reconnectAttempts > 0) TerminalConnectionState.Reconnecting else TerminalConnectionState.Connecting,
+                errorMessage = null,
+            )
+        }
         onNote("terminal ws connecting cols=${s.cols} rows=${s.rows} since=$sinceArg")
         webSocket = client.connectTerminalWebSocket(
             cols = s.cols,
             rows = s.rows,
             since = sinceArg,
+            compress = true,
             onBytes = { bytes ->
-                if (bytes.isNotEmpty()) {
-                    if (lastSeq >= 0) lastSeq += bytes.size
-                    enqueueOutput(bytes)
+                val raw = TerminalProtocol.decodeFrame(bytes, compressedProtocol)
+                if (raw.isNotEmpty()) {
+                    if (lastSeq >= 0) lastSeq += raw.size
+                    appendLocalScrollback(raw)
+                    transcriptBuffer.appendOutput(raw)
+                    enqueueOutput(raw)
+                    schedulePersistLocal()
                 }
             },
             onText = { text -> handleControl(client, text) },
             onClosed = { reason ->
                 if (activeClient === client && webView != null) {
-                    _state.update { it.copy(connected = false, connecting = true) }
+                    sendQueue.resetSendingToQueued()
+                    persistQueue()
+                    pingJob?.cancel()
+                    _state.update {
+                        it.copy(
+                            connected = false,
+                            connecting = true,
+                            connectionState = TerminalConnectionState.Reconnecting,
+                            queuedSends = sendQueue.snapshot(),
+                        )
+                    }
                     scheduleReconnect(client, reason)
                 }
             },
@@ -333,47 +599,82 @@ class TerminalWebViewController(
         if (activeClient !== client) return
         when (val ev = TerminalProtocol.parseControl(text)) {
             is TermControlEvent.Hello -> {
+                compressedProtocol = ev.z
+                reconnectAttempts = 0
                 lastSeq = (ev.seq - ev.replayBytes).coerceAtLeast(0L)
-                if (!ev.partial) {
+                if (pendingResetOnHello || (!ev.partial && wroteCachedScrollback)) {
+                    pendingResetOnHello = false
+                    wroteCachedScrollback = false
                     synchronized(writeLock) { pendingBytes.reset() }
-                    mainHandler.post {
-                        evalJs("window.msaTerm&&window.msaTerm.reset()")
-                    }
+                    mainHandler.post { evalJs("window.msaTerm&&window.msaTerm.reset()") }
                 }
                 _state.update {
                     it.copy(
                         connected = true,
                         connecting = false,
+                        connectionState = TerminalConnectionState.Connected,
                         alive = ev.alive,
                         tmux = ev.tmux,
                         exitedCode = null,
                         errorMessage = null,
                     )
                 }
-                mainHandler.post {
-                    evalJs("window.msaTerm&&window.msaTerm.fit()")
+                mainHandler.post { evalJs("window.msaTerm&&window.msaTerm.fit()") }
+                startPingLoop(client)
+                drainSendQueue()
+            }
+            is TermControlEvent.Ack -> {
+                if (ev.id.isNotBlank()) {
+                    sendQueue.markAcked(ev.id)
+                    persistQueue()
+                    _state.update { it.copy(queuedSends = sendQueue.snapshot()) }
+                    drainSendQueue()
                 }
+            }
+            is TermControlEvent.Pong -> {
+                val ts = ev.ts ?: return
+                val rtt = (System.currentTimeMillis() - ts).toInt().coerceIn(0, 60_000)
+                _state.update { it.copy(latencyMs = rtt) }
             }
             is TermControlEvent.Exit -> {
                 _state.update { it.copy(alive = false, exitedCode = ev.code) }
             }
             is TermControlEvent.Error -> {
-                _state.update { it.copy(connecting = false, errorMessage = ev.message) }
+                _state.update {
+                    it.copy(
+                        connecting = false,
+                        connectionState = TerminalConnectionState.Offline,
+                        errorMessage = ev.message,
+                    )
+                }
             }
             is TermControlEvent.Overflow -> {
                 lastSeq = -1L
+                pendingResetOnHello = true
                 mainHandler.post { openSocket(useSince = false) }
             }
-            is TermControlEvent.Ping, is TermControlEvent.Pong, null -> Unit
+            is TermControlEvent.Ping, null -> Unit
+        }
+    }
+
+    private fun startPingLoop(client: AgentApiClient) {
+        pingJob?.cancel()
+        pingJob = scope.launch(Dispatchers.IO) {
+            while (isActive && activeClient === client && _state.value.connected) {
+                webSocket?.send(TerminalProtocol.pingJson(System.currentTimeMillis()))
+                delay(10_000)
+            }
         }
     }
 
     private fun scheduleReconnect(client: AgentApiClient, reason: String?) {
         reconnectJob?.cancel()
+        reconnectAttempts++
+        val backoffMs = min(15_000L, 1000L * (1L shl (reconnectAttempts - 1).coerceAtMost(4)))
         reconnectJob = scope.launch(Dispatchers.IO) {
-            delay(1500)
+            delay(backoffMs)
             if (activeClient !== client || webView == null || !webReady) return@launch
-            onNote("terminal ws reconnect (${reason ?: "closed"})")
+            onNote("terminal ws reconnect attempt=$reconnectAttempts (${reason ?: "closed"})")
             mainHandler.post { openSocket(useSince = lastSeq >= 0) }
         }
     }
@@ -384,7 +685,7 @@ class TerminalWebViewController(
             if (flushScheduled) return
             flushScheduled = true
         }
-        mainHandler.post { flushOutput() }
+        mainHandler.postDelayed({ flushOutput() }, 16)
     }
 
     private fun flushOutput() {
@@ -397,6 +698,35 @@ class TerminalWebViewController(
         }
         val b64 = Base64.encodeToString(chunk, Base64.NO_WRAP)
         evalJs("window.msaTerm&&window.msaTerm.write('$b64')")
+    }
+
+    private fun appendLocalScrollback(bytes: ByteArray) {
+        synchronized(scrollbackLock) {
+            localRawScrollback.write(bytes)
+            if (localRawScrollback.size() > LocalCacheStore.MAX_SCROLLBACK_BYTES + 128 * 1024) {
+                val arr = localRawScrollback.toByteArray()
+                localRawScrollback.reset()
+                localRawScrollback.write(arr, arr.size - LocalCacheStore.MAX_SCROLLBACK_BYTES, LocalCacheStore.MAX_SCROLLBACK_BYTES)
+            }
+        }
+    }
+
+    private fun schedulePersistLocal() {
+        val store = cacheStore ?: return
+        val acct = activeAccountId
+        if (persistJob?.isActive == true) return
+        persistJob = scope.launch(Dispatchers.IO) {
+            delay(400)
+            val now = System.currentTimeMillis()
+            val lines = transcriptBuffer.snapshotLines()
+            val json = transcriptBuffer.toJson()
+            store.saveTranscriptJson(acct, json, now)
+            val raw = synchronized(scrollbackLock) { localRawScrollback.toByteArray() }
+            if (raw.isNotEmpty()) {
+                store.saveRawScrollback(acct, raw)
+            }
+            _state.update { it.copy(transcriptLines = lines, transcriptUpdatedAtMs = now) }
+        }
     }
 
     private fun sendInput(data: String) {
@@ -429,7 +759,13 @@ class TerminalWebViewController(
                 evalJs("window.msaTerm&&window.msaTerm.setDark(${if (isDarkTheme) "true" else "false"})")
                 evalJs("window.msaTerm&&window.msaTerm.setFontSize(${_state.value.fontSizeSp})")
                 if (activeClient != null) {
-                    openSocket(useSince = false)
+                    openSocket(useSince = lastSeq >= 0)
+                } else {
+                    val cached = synchronized(scrollbackLock) { localRawScrollback.toByteArray() }
+                    if (cached.isNotEmpty() && !wroteCachedScrollback) {
+                        wroteCachedScrollback = true
+                        enqueueOutput(cached)
+                    }
                 }
             }
         }

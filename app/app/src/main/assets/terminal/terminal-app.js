@@ -7,7 +7,7 @@
   };
   var container = document.getElementById("t");
   var term = new Terminal({
-    scrollback: 20000, fontSize: 13, cursorBlink: true, allowProposedApi: true,
+    scrollback: 50000, fontSize: 13, cursorBlink: true, allowProposedApi: true,
     fontFamily: '"Roboto Mono","DejaVu Sans Mono",monospace', theme: THEMES.dark,
     linkHandler: { allowNonHttpProtocols: false, activate: function (e, uri) { A.onLink(uri); } }
   });
@@ -110,13 +110,59 @@
     document.fonts.ready.then(refit);
   }
 
+  var writeQueue = [], writeTimer = null;
+  function flushWrites() {
+    writeTimer = null;
+    if (!writeQueue.length) return;
+    var total = 0;
+    for (var i = 0; i < writeQueue.length; i++) total += writeQueue[i].length;
+    var merged = new Uint8Array(total), pos = 0;
+    for (var j = 0; j < writeQueue.length; j++) {
+      merged.set(writeQueue[j], pos);
+      pos += writeQueue[j].length;
+    }
+    writeQueue = [];
+    term.write(merged);
+  }
+  function scheduleFlush() {
+    if (writeTimer !== null) return;
+    if (typeof requestAnimationFrame === "function") {
+      writeTimer = requestAnimationFrame(flushWrites);
+    } else {
+      writeTimer = setTimeout(flushWrites, 16);
+    }
+  }
+
+  var searchState = { query: "", matches: [], idx: -1 };
+  function findMatches(query) {
+    var q = (query || "").toLowerCase();
+    var out = [];
+    if (!q) return out;
+    var buf = term.buffer.active;
+    for (var r = 0; r < buf.length; r++) {
+      var line = buf.getLine(r);
+      var txt = line ? line.translateToString(true) : "";
+      var lower = txt.toLowerCase();
+      var from = 0;
+      while (true) {
+        var c = lower.indexOf(q, from);
+        if (c < 0) break;
+        out.push({ row: r, col: c, len: q.length });
+        from = c + Math.max(1, q.length);
+      }
+    }
+    return out;
+  }
+
   window.msaTerm = {
     write: function (b64) {
       var bin = atob(b64), u = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-      term.write(u);
+      writeQueue.push(u);
+      scheduleFlush();
     },
-    reset: function () { term.reset(); },
+    flushNow: flushWrites,
+    reset: function () { writeQueue = []; term.reset(); },
     fit: refit,
     focus: function () { term.focus(); },
     setDark: function (d) {
@@ -133,6 +179,36 @@
     },
     toBottom: function () { term.scrollToBottom(); },
     selection: function () { return term.getSelection(); },
+    search: function (query, dir) {
+      var q = (query || "").trim();
+      if (!q) {
+        searchState = { query: "", matches: [], idx: -1 };
+        try { term.clearSelection(); } catch (e) {}
+        return JSON.stringify({ total: 0, index: 0 });
+      }
+      if (q !== searchState.query) {
+        searchState.query = q;
+        searchState.matches = findMatches(q);
+        searchState.idx = searchState.matches.length ? (searchState.matches.length - 1) : -1;
+      } else if (searchState.matches.length) {
+        var step = (dir === -1) ? -1 : 1;
+        searchState.idx = (searchState.idx + step + searchState.matches.length) % searchState.matches.length;
+      }
+      if (!searchState.matches.length) {
+        try { term.clearSelection(); } catch (e) {}
+        return JSON.stringify({ total: 0, index: 0 });
+      }
+      var m = searchState.matches[searchState.idx];
+      try {
+        term.scrollToLine(Math.max(0, m.row - 3));
+        term.select(m.col, m.row, m.len);
+      } catch (e) {}
+      return JSON.stringify({ total: searchState.matches.length, index: searchState.idx + 1 });
+    },
+    clearSearch: function () {
+      searchState = { query: "", matches: [], idx: -1 };
+      try { term.clearSelection(); } catch (e) {}
+    },
     links: function () { return JSON.stringify(allLinks().map(function (l) { return l.url; })); },
     size: function () { return term.cols + "x" + term.rows; }
   };

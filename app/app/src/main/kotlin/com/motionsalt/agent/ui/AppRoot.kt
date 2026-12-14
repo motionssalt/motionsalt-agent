@@ -35,6 +35,7 @@ fun AppRoot(
     }
     LaunchedEffect(isDark) {
         onDarkBars(!isDark)
+        vm.terminal.setDark(isDark)
     }
     LaunchedEffect(onOpenLoginUrl) {
         vm.onOpenExternalUrl = onOpenLoginUrl
@@ -43,7 +44,7 @@ fun AppRoot(
     MsaTheme(choice = ui.themeChoice) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // Keep the WebView mounted permanently at non-zero size so hiding it never detaches it.
+                // Keep the Colab WebView mounted permanently at non-zero size so hiding it never detaches it.
                 if (ui.colab.hasWebView) {
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                         Column(

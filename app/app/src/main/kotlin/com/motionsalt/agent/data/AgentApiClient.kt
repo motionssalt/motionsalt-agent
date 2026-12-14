@@ -71,18 +71,27 @@ data class TerminalUploadResult(
     val typed: Boolean,
 )
 
+data class TerminalChunkUploadResult(
+    val complete: Boolean,
+    val received: Long,
+    val path: String = "",
+    val name: String = "",
+    val sizeBytes: Long = 0L,
+    val typed: Boolean = false,
+)
+
 class ApiException(val statusCode: Int, message: String) : IOException(message)
 
 class AgentApiClient(
     val pairing: Pairing,
-    private val trace: (String) -> Unit = {},
-) {
-    private val http = OkHttpClient.Builder()
+    private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
         .writeTimeout(90, TimeUnit.SECONDS)
         .pingInterval(15, TimeUnit.SECONDS)
-        .build()
+        .build(),
+    private val trace: (String) -> Unit = {},
+) {
 
     private val baseUrl = pairing.url.trimEnd('/')
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
@@ -374,15 +383,104 @@ class AgentApiClient(
         }
     }
 
+    fun readTerminalFile(relPath: String): TerminalFilePreview {
+        val encoded = URLEncoder.encode(relPath, "UTF-8")
+        val res = execJson(reqBuilder("/api/v1/term/files/read?path=$encoded").get().build())
+        return TerminalFilePreview(
+            path = res.optString("path", relPath),
+            name = res.optString("name", relPath.substringAfterLast('/')),
+            sizeBytes = res.optLong("size", 0L),
+            mtimeSec = res.optLong("mtime", 0L),
+            truncated = res.optBoolean("truncated", false),
+            content = res.optString("content"),
+        )
+    }
+
+    fun getUploadOffset(uploadId: String): Long {
+        val enc = URLEncoder.encode(uploadId, "UTF-8")
+        val res = execJson(reqBuilder("/api/v1/term/upload/status?upload_id=$enc").get().build())
+        return res.optLong("offset", 0L)
+    }
+
+    fun uploadTerminalChunk(
+        uploadId: String,
+        filename: String,
+        offset: Long,
+        total: Long,
+        chunk: ByteArray,
+        length: Int = chunk.size,
+        typePath: Boolean = true,
+    ): TerminalChunkUploadResult {
+        val encId = URLEncoder.encode(uploadId, "UTF-8")
+        val encName = URLEncoder.encode(filename, "UTF-8")
+        val path = "/api/v1/term/upload/chunk?upload_id=$encId&filename=$encName&offset=$offset&total=$total&type=$typePath"
+        val body = chunk.toRequestBody("application/octet-stream".toMediaType(), 0, length)
+        val res = execJson(reqBuilder(path).post(body).build())
+        return TerminalChunkUploadResult(
+            complete = res.optBoolean("complete", false),
+            received = res.optLong("received", 0L),
+            path = res.optString("path"),
+            name = res.optString("name", filename),
+            sizeBytes = res.optLong("size", total),
+            typed = res.optBoolean("typed", false),
+        )
+    }
+
+    /**
+     * Streams download from `startByte` using HTTP Range when > 0. Returns `(isPartial206, totalExpectedBytesOrMinusOne)`.
+     */
+    fun downloadTerminalFileRange(
+        relPath: String,
+        startByte: Long,
+        out: OutputStream,
+        onBytes: (Int) -> Unit = {},
+    ): Pair<Boolean, Long> {
+        val encoded = URLEncoder.encode(relPath, "UTF-8")
+        val rb = reqBuilder("/api/v1/term/files/download?path=$encoded").get()
+        if (startByte > 0L) {
+            rb.header("Range", "bytes=$startByte-")
+        }
+        http.newCall(rb.build()).execute().use { resp ->
+            if (!resp.isSuccessful && resp.code != 206) {
+                throw ApiException(resp.code, "Could not download file (HTTP ${resp.code})")
+            }
+            val body = resp.body ?: throw IOException("Empty file response")
+            val isPartial = resp.code == 206
+            val totalBytes = parseContentRangeTotal(resp.header("Content-Range"))
+                ?: body.contentLength().takeIf { it >= 0L }?.let { if (isPartial) startByte + it else it }
+                ?: -1L
+            val buf = ByteArray(64 * 1024)
+            body.byteStream().use { inp ->
+                while (true) {
+                    val n = inp.read(buf)
+                    if (n < 0) break
+                    if (n > 0) {
+                        out.write(buf, 0, n)
+                        onBytes(n)
+                    }
+                }
+            }
+            return isPartial to totalBytes
+        }
+    }
+
+    private fun parseContentRangeTotal(header: String?): Long? {
+        if (header.isNullOrBlank()) return null
+        val slash = header.lastIndexOf('/')
+        if (slash < 0) return null
+        return header.substring(slash + 1).trim().toLongOrNull()
+    }
+
     fun connectTerminalWebSocket(
         cols: Int,
         rows: Int,
         since: Long? = null,
+        compress: Boolean = true,
         onBytes: (ByteArray) -> Unit,
         onText: (String) -> Unit,
         onClosed: (String?) -> Unit,
     ): WebSocket {
-        val wsUrl = TerminalProtocol.buildWsUrl(baseUrl, pairing.token, cols, rows, since)
+        val wsUrl = TerminalProtocol.buildWsUrl(baseUrl, pairing.token, cols, rows, since, compress = compress)
         val req = Request.Builder().url(wsUrl).build()
         return http.newWebSocket(
             req,

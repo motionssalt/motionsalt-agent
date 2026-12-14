@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.motionsalt.agent.BuildConfig
+import com.motionsalt.agent.data.LocalCacheStore
 import com.motionsalt.agent.data.ThemeChoice
 import com.motionsalt.colabhost.ColabAccount
 import com.motionsalt.core.ConnectionPhase
@@ -242,6 +243,7 @@ fun HomeScreen(
                             }
                         },
                         onOpenColab = { vm.openAccountColab(account) },
+                        onOpenOfflineCache = { vm.openOfflineTerminalCache(account) },
                         onDelete = { deleteTarget = account },
                     )
                 }
@@ -445,6 +447,13 @@ fun SettingsScreen(
                 HorizontalDivider()
                 Text("Terminal Persistence", style = MaterialTheme.typography.titleMedium)
                 val ts = ui.termSessionStatus
+                if (ui.termSettingsUpdatedAtMs > 0L) {
+                    Text(
+                        text = "Last updated: ${LocalCacheStore.formatUpdatedAgo(ui.termSettingsUpdatedAtMs)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 if (ts != null) {
                     Text(
                         text = buildString {
@@ -511,6 +520,7 @@ fun AccountRow(
     onOpenChats: () -> Unit,
     onOpenColab: () -> Unit,
     onDelete: () -> Unit,
+    onOpenOfflineCache: (() -> Unit)? = null,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -539,8 +549,15 @@ fun AccountRow(
                     Icon(Icons.Default.Delete, contentDescription = "Delete account")
                 }
             }
-            OutlinedButton(onClick = onOpenChats, modifier = Modifier.fillMaxWidth()) {
-                Text(if (live) "Return to terminal" else "Launch Colab")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onOpenChats, modifier = Modifier.weight(1f)) {
+                    Text(if (live) "Return to terminal" else "Launch Colab")
+                }
+                if (!live && onOpenOfflineCache != null) {
+                    TextButton(onClick = onOpenOfflineCache) {
+                        Text("Offline cache")
+                    }
+                }
             }
         }
     }

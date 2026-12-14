@@ -69,14 +69,18 @@ class MainActivity : ComponentActivity() {
         val relPath = pendingExportPath
         pendingExportPath = null
         if (destUri != null && relPath != null) {
-            val out = runCatching { contentResolver.openOutputStream(destUri) }.getOrNull()
-            if (out != null) {
-                val cb: (Boolean, String) -> Unit = { _, msg ->
-                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-                }
-                if (vm.ui.value.route == AppRoute.Terminal) {
-                    vm.downloadTerminalFileTo(relPath, out, cb)
-                } else {
+            val cb: (Boolean, String) -> Unit = { _, msg ->
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            }
+            if (vm.ui.value.route == AppRoute.Terminal) {
+                vm.downloadTerminalFileToUri(
+                    relPath = relPath,
+                    openDestination = { runCatching { contentResolver.openOutputStream(destUri) }.getOrNull() },
+                    onDone = cb,
+                )
+            } else {
+                val out = runCatching { contentResolver.openOutputStream(destUri) }.getOrNull()
+                if (out != null) {
                     vm.saveWorkspaceFileToStream(relPath, out, cb)
                 }
             }
