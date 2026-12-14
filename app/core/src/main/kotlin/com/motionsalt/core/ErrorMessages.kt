@@ -2,7 +2,7 @@ package com.motionsalt.core
 
 import org.json.JSONObject
 
-/** Plain-language messages for failures between the phone and the agent backend (Termux local or Colab tunnel). */
+/** Plain-language messages for failures between the phone, the tunnel and the Colab backend. */
 object ErrorMessages {
     private val hijacked: Set<Int> = setOf(502, 504) + (520..529)
 
@@ -25,17 +25,14 @@ object ErrorMessages {
 
     fun fromNetwork(message: String?): String {
         val m = (message ?: "").lowercase()
-        val isLocal = "127.0.0.1" in m || "localhost" in m
         return when {
-            isLocal && ("failed to connect" in m || "connection refused" in m || "connection reset" in m) ->
-                "Could not reach the Termux local host on 127.0.0.1. Tap Start in Termux or Reconnect."
             "unable to resolve host" in m || "no address associated" in m ->
                 "The tunnel address could not be found. The Colab session may have ended. Run the Colab cell again."
             "timeout" in m || "timed out" in m ->
-                "The backend did not answer in time. Check that the host is still running, then Reconnect."
+                "The Colab backend did not answer in time. Check that the Colab cell is still running, then Reconnect."
             "failed to connect" in m || "connection refused" in m || "connection reset" in m || "unexpected end of stream" in m ->
-                "Could not reach the backend. The session may have stopped. Tap Reconnect or restart the host."
-            m.isBlank() -> "Could not reach the backend."
+                "Could not reach the Colab backend. The session may have stopped. Tap Reconnect or run the Colab cell again."
+            m.isBlank() -> "Could not reach the Colab backend."
             else -> message!!
         }
     }

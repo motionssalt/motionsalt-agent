@@ -72,7 +72,6 @@ fun TerminalScreen(
     onPickAttachments: () -> Unit,
     onOpenExternalUrl: (String) -> Unit,
     onExportFile: (String) -> Unit,
-    onStartTermux: (update: Boolean) -> Unit = { u -> vm.startTermuxHost(u) },
 ) {
     val term by vm.terminal.state.collectAsState()
     val ctx = LocalContext.current
@@ -96,11 +95,7 @@ fun TerminalScreen(
         onShowColab = { vm.showColab() },
         onDisconnect = { vm.disconnectAndStopRuntime() },
         onReconnect = {
-            when {
-                ui.liveSession -> vm.terminal.reconnectNow()
-                ui.isLocalTermux -> onStartTermux(false)
-                else -> vm.reconnectLastOrColab()
-            }
+            if (ui.liveSession) vm.terminal.reconnectNow() else vm.reconnectLastOrColab()
         },
         onRestartProcess = { vm.terminal.restartProcess() },
         onSaveStateNow = { vm.saveTerminalStateNow() },
@@ -266,10 +261,8 @@ fun TerminalScreenContent(
                         IconButton(onClick = onOpenFiles, enabled = ui.liveSession) {
                             Icon(Icons.Default.Folder, contentDescription = "Working folder")
                         }
-                        if (!ui.isLocalTermux || ui.colab.hasWebView) {
-                            IconButton(onClick = onShowColab) {
-                                Icon(Icons.Default.Web, contentDescription = "Show Colab")
-                            }
+                        IconButton(onClick = onShowColab) {
+                            Icon(Icons.Default.Web, contentDescription = "Show Colab")
                         }
                         Box {
                             IconButton(onClick = { showMenu = true }) {
@@ -367,17 +360,7 @@ fun TerminalScreenContent(
                             }
                         }
                     }
-                    if (ui.isLocalTermux && !ui.colab.hasWebView) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedButton(onClick = onBackToAccounts, modifier = Modifier.weight(1f)) { Text("Home / Setup") }
-                            OutlinedButton(onClick = onDisconnect, modifier = Modifier.weight(1f)) { Text("Disconnect and stop") }
-                        }
-                    } else {
-                        SessionControlsRow(onShowColab = onShowColab, onDisconnect = onDisconnect)
-                    }
+                    SessionControlsRow(onShowColab = onShowColab, onDisconnect = onDisconnect)
                 }
 
                 val signInUrl = term.activeSignInUrl

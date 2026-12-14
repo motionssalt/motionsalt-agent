@@ -4,60 +4,52 @@ import asyncio
 import time
 from typing import Optional
 
-try:
-    from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
-    from fastapi.responses import FileResponse, JSONResponse
-    from pydantic import BaseModel
-    _HAS_FASTAPI = True
-except ImportError:
-    _HAS_FASTAPI = False
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
 
 from . import auth
 from .diaglog import LogBuffer
 from .github_store import GitHubError, PublicRepoRefused
-from .runner import AgentSessionManager, agy_version, is_termux_env
-from .starlette_app import create_starlette_app
+from .runner import AgentSessionManager, agy_version
 from . import termfiles
 from .termstate import open_terminal_session
 from .terminal import TerminalManager, clamp_size
 
 
-if _HAS_FASTAPI:
-    class SessionInitReq(BaseModel):
-        github_pat: str
-        account_id: str
-        data_repo: str = "motionssalt/motionsalt-agent-data"
+class SessionInitReq(BaseModel):
+    github_pat: str
+    account_id: str
+    data_repo: str = "motionssalt/motionsalt-agent-data"
 
 
-    class LoginSubmitReq(BaseModel):
-        code: str
+class LoginSubmitReq(BaseModel):
+    code: str
 
 
-    class CreateChatReq(BaseModel):
-        title: str = "New chat"
-        model: str = ""
+class CreateChatReq(BaseModel):
+    title: str = "New chat"
+    model: str = ""
 
 
-    class RenameChatReq(BaseModel):
-        title: str
+class RenameChatReq(BaseModel):
+    title: str
 
 
-    class SetModelReq(BaseModel):
-        model: str
+class SetModelReq(BaseModel):
+    model: str
 
 
-    class TurnReq(BaseModel):
-        text: str
-        model: Optional[str] = None
-        attachments: Optional[list[str]] = None
+class TurnReq(BaseModel):
+    text: str
+    model: Optional[str] = None
+    attachments: Optional[list[str]] = None
 
 
-    class PermissionReq(BaseModel):
-        id: str
-        option_id: Optional[str] = None
-        option_name: str = ""
-
-
+class PermissionReq(BaseModel):
+    id: str
+    option_id: Optional[str] = None
+    option_name: str = ""
 
 
 # Cloudflare replaces origin 502/504 (and 52x) responses with its own HTML page that says
@@ -73,10 +65,7 @@ class TermStartReq(BaseModel):
 
 
 def create_app(manager: AgentSessionManager, session_token: str, session_id: str = "local",
-               log: Optional[LogBuffer] = None, terminal: Optional[TerminalManager] = None,
-               *, force_starlette: bool = False):
-    if force_starlette or not _HAS_FASTAPI:
-        return create_starlette_app(manager, session_token, session_id=session_id, log=log, terminal=terminal)
+               log: Optional[LogBuffer] = None, terminal: Optional[TerminalManager] = None) -> FastAPI:
     app = FastAPI(title="MOTIONSALT Agent Host", docs_url=None, redoc_url=None)
     started_at = time.monotonic()
     log = log or LogBuffer()
@@ -117,8 +106,6 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
             "agy_version": version_cache["v"],
             "restarts": app.state.restarts,
             "last_error": log.last_error,
-            "mode": "termux" if is_termux_env() else "linux",
-            "workdir": terminal.cwd if terminal else "",
         }
 
     @app.get("/api/v1/log")

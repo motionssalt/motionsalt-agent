@@ -18,31 +18,12 @@ from .store import DataStore
 
 
 DEFAULT_WORKSPACES = Path("/content/workspaces")
-OFFICIAL_LINUX_INSTALLER = "https://antigravity.google/cli/install.sh"
-WALLENTX_TERMUX_INSTALLER = "https://raw.githubusercontent.com/wallentx/antigravity-cli-termux/dev/install.sh"
-
-
-def is_termux_env() -> bool:
-    return bool((os.environ.get("TERMUX_VERSION") or "").strip())
-
-
-def default_workspaces_root() -> Path:
-    if Path("/content").is_dir() and os.access("/content", os.W_OK):
-        return DEFAULT_WORKSPACES
-    return Path.home() / "motionsalt-workspaces"
 
 
 def find_agy(explicit: Optional[str] = None) -> str:
     if explicit and Path(explicit).exists():
         return explicit
-    cands: list[Optional[str]] = []
-    prefix = (os.environ.get("PREFIX") or "").strip()
-    if prefix and is_termux_env():
-        cands.append(str(Path(prefix) / "bin/agy"))
-    cands.extend([shutil.which("agy"), str(Path.home() / ".local/bin/agy"), "/usr/local/bin/agy"])
-    if prefix and not is_termux_env():
-        cands.append(str(Path(prefix) / "bin/agy"))
-    for cand in cands:
+    for cand in (shutil.which("agy"), str(Path.home() / ".local/bin/agy"), "/usr/local/bin/agy"):
         if cand and Path(cand).exists():
             return cand
     return "agy"
@@ -52,18 +33,11 @@ def ensure_agy_installed(explicit: Optional[str] = None, timeout: int = 300) -> 
     path = find_agy(explicit)
     if Path(path).exists() or shutil.which(path):
         return path
-    if is_termux_env():
-        installer_url = WALLENTX_TERMUX_INSTALLER
-        install_env = {**os.environ, "AGY_INSTALL_SKIP_LAUNCH": "1"}
-    else:
-        installer_url = OFFICIAL_LINUX_INSTALLER
-        install_env = dict(os.environ)
     proc = subprocess.run(
-        ["bash", "-lc", f"curl -fsSL {installer_url} | bash"],
+        ["bash", "-lc", "curl -fsSL https://antigravity.google/cli/install.sh | bash"],
         capture_output=True,
         text=True,
         timeout=timeout,
-        env=install_env,
     )
     if proc.returncode != 0:
         raise RuntimeError("Could not install Antigravity CLI: " + (proc.stderr or proc.stdout)[-300:])
@@ -75,26 +49,14 @@ def ensure_agy_installed(explicit: Optional[str] = None, timeout: int = 300) -> 
 
 def agy_env(home: Optional[str] = None) -> dict[str, str]:
     h = home or str(Path.home())
-    path_parts = [str(Path(h) / ".local/bin")]
-    prefix = (os.environ.get("PREFIX") or "").strip()
-    if prefix:
-        path_parts.append(str(Path(prefix) / "bin"))
-    existing_path = os.environ.get("PATH", "")
-    if existing_path:
-        path_parts.append(existing_path)
-    env = {
+    return {
         "HOME": h,
         "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1",
-        "GEMINI_FORCE_FILE_TOKEN_STORAGE": "true",
+        "GEMINI_FORCE_FILE_STORAGE": "true",
         "NO_COLOR": "1",
         "CI": "1",
-        "PATH": ":".join(path_parts),
+        "PATH": f"{Path(h) / '.local/bin'}:{os.environ.get('PATH', '')}",
     }
-    for key in ("TERMUX_VERSION", "PREFIX", "TERMUX_APP_PID", "SSL_CERT_FILE", "TMPDIR", "LD_PRELOAD"):
-        val = os.environ.get(key)
-        if val:
-            env[key] = val
-    return env
 
 
 def agy_version(agy_bin: str = "agy", env: Optional[dict[str, str]] = None) -> str:
@@ -213,7 +175,7 @@ class AgentSessionManager:
     ):
         self.agy_bin = agy_bin or find_agy()
         self.home_dir = Path(home_dir) if home_dir else Path.home()
-        self.workspaces_root = Path(workspaces_root) if workspaces_root else default_workspaces_root()
+        self.workspaces_root = Path(workspaces_root) if workspaces_root else DEFAULT_WORKSPACES
         self.workspaces_root.mkdir(parents=True, exist_ok=True)
         self._store_factory = store_factory or (lambda tok, repo: ReleaseStore(repo, tok))
         self._acp_factory = acp_factory

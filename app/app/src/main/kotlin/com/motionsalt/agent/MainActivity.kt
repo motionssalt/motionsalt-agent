@@ -14,7 +14,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -22,7 +21,6 @@ import com.motionsalt.agent.ui.AgentViewModel
 import com.motionsalt.agent.ui.AppRoot
 import com.motionsalt.agent.ui.AppRoute
 import com.motionsalt.core.AlertTarget
-import com.motionsalt.core.TermuxCommandProtocol
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
@@ -30,7 +28,6 @@ class MainActivity : ComponentActivity() {
 
     private var webFileResult: ((Array<Uri>?) -> Unit)? = null
     private var pendingExportPath: String? = null
-    private var pendingTermuxUpdate: Boolean = false
 
     private val webDocumentPicker = activityResultRegistry.register(
         "colab-documents-${UUID.randomUUID()}",
@@ -63,17 +60,6 @@ class MainActivity : ComponentActivity() {
             } else {
                 vm.addAttachments(uris)
             }
-        }
-    }
-
-    private val termuxPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        vm.refreshTermuxEnvironment()
-        if (granted) {
-            vm.startTermuxHost(update = pendingTermuxUpdate)
-        } else {
-            vm.onTermuxPermissionDenied()
         }
     }
 
@@ -142,17 +128,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 },
-                onRequestStartTermux = { update ->
-                    vm.refreshTermuxEnvironment()
-                    val perm = TermuxCommandProtocol.TERMUX_RUN_COMMAND_PERMISSION
-                    val hasPerm = ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
-                    if (vm.ui.value.termux.termuxInstalled && !hasPerm) {
-                        pendingTermuxUpdate = update
-                        termuxPermissionLauncher.launch(perm)
-                    } else {
-                        vm.startTermuxHost(update = update)
-                    }
-                },
                 onExportFile = { relPath ->
                     pendingExportPath = relPath
                     val entry = vm.ui.value.terminalFiles.firstOrNull { it.path == relPath }
@@ -168,11 +143,6 @@ class MainActivity : ComponentActivity() {
                 },
             )
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        vm.refreshTermuxEnvironment()
     }
 
     override fun onNewIntent(intent: Intent) {

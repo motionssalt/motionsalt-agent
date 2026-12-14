@@ -23,7 +23,6 @@ import shutil
 import signal
 import struct
 import subprocess
-import tempfile
 import termios
 import time
 from pathlib import Path
@@ -258,15 +257,7 @@ class TermSession:
 
 # ---- tmux ---------------------------------------------------------------------------------
 def find_tmux() -> Optional[str]:
-    found = shutil.which("tmux")
-    if found:
-        return found
-    prefix = (os.environ.get("PREFIX") or "").strip()
-    if prefix:
-        cand = Path(prefix) / "bin/tmux"
-        if cand.exists():
-            return str(cand)
-    return None
+    return shutil.which("tmux")
 
 
 def tmux_conf_text() -> str:
@@ -320,10 +311,10 @@ class TerminalManager:
     """Keeps exactly one terminal session alive for the runtime."""
 
     def __init__(self, argv_factory: Callable[[], list[str]], env_factory: Callable[[], dict[str, str]],
-                 cwd: str, *, state_dir: Optional[str] = None, use_tmux: Optional[bool] = None,
+                 cwd: str, *, state_dir: str = "/tmp/msa-term", use_tmux: Optional[bool] = None,
                  tmux_socket: str = "msa", buffer_limit: int = DEFAULT_BUFFER):
         self.argv_factory, self.env_factory, self.cwd = argv_factory, env_factory, cwd
-        self.state_dir = state_dir or os.path.join(tempfile.gettempdir(), "msa-term")
+        self.state_dir = state_dir
         self.tmux_bin = find_tmux() if use_tmux in (None, True) else None
         if use_tmux is True and not self.tmux_bin:
             raise RuntimeError("tmux requested but not installed")
@@ -403,13 +394,8 @@ def agy_terminal_env(base: dict[str, str]) -> dict[str, str]:
 
 
 def default_workdir(workspaces_root: Path) -> str:
-    """Resolve terminal working folder across Colab (/content/work), Termux (~/motionsalt-work), and tests."""
-    explicit = (os.environ.get("MSA_WORKDIR") or "").strip()
-    if explicit:
-        return explicit
+    """Colab's /content is what people expect as the working folder; elsewhere use a private folder."""
     content = Path("/content")
     if content.is_dir() and os.access(content, os.W_OK):
         return str(content / "work")
-    if (os.environ.get("TERMUX_VERSION") or "").strip():
-        return str(Path.home() / "motionsalt-work")
     return str(Path(workspaces_root) / "terminal")
