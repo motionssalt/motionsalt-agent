@@ -1,0 +1,98 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /opt/hostedtoolcache/Python/3.12.16/x64/bin/python
+cachedir: .pytest_cache
+rootdir: /home/runner/work/motionsalt-agent/motionsalt-agent
+plugins: timeout-2.4.0, anyio-4.16.0
+collecting ... collected 24 items / 6 errors
+
+==================================== ERRORS ====================================
+________________ ERROR collecting backend/tests/test_agyhost.py ________________
+ImportError while importing test module '/home/runner/work/motionsalt-agent/motionsalt-agent/backend/tests/test_agyhost.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend/tests/test_agyhost.py:15: in <module>
+    from agyhost.server import create_app
+backend/agyhost/server.py:18: in <module>
+    from .runner import AgentSessionManager, agy_version, is_termux_env
+E   ImportError: cannot import name 'is_termux_env' from 'agyhost.runner' (/home/runner/work/motionsalt-agent/motionsalt-agent/backend/agyhost/runner.py)
+___________ ERROR collecting backend/tests/test_g1_backend_errors.py ___________
+ImportError while importing test module '/home/runner/work/motionsalt-agent/motionsalt-agent/backend/tests/test_g1_backend_errors.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend/tests/test_g1_backend_errors.py:17: in <module>
+    from agyhost.server import create_app  # noqa: E402
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend/agyhost/server.py:18: in <module>
+    from .runner import AgentSessionManager, agy_version, is_termux_env
+E   ImportError: cannot import name 'is_termux_env' from 'agyhost.runner' (/home/runner/work/motionsalt-agent/motionsalt-agent/backend/agyhost/runner.py)
+____________ ERROR collecting backend/tests/test_g1_diagnostics.py _____________
+ImportError while importing test module '/home/runner/work/motionsalt-agent/motionsalt-agent/backend/tests/test_g1_diagnostics.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend/tests/test_g1_diagnostics.py:9: in <module>
+    from agyhost import colab, diaglog, pairing_card, selfcheck, statuspanel, tunnel as T
+backend/agyhost/colab.py:17: in <module>
+    from .server import create_app
+backend/agyhost/server.py:18: in <module>
+    from .runner import AgentSessionManager, agy_version, is_termux_env
+E   ImportError: cannot import name 'is_termux_env' from 'agyhost.runner' (/home/runner/work/motionsalt-agent/motionsalt-agent/backend/agyhost/runner.py)
+___________ ERROR collecting backend/tests/test_term_state_files.py ____________
+ImportError while importing test module '/home/runner/work/motionsalt-agent/motionsalt-agent/backend/tests/test_term_state_files.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend/tests/test_term_state_files.py:19: in <module>
+    from agyhost.server import create_app
+backend/agyhost/server.py:18: in <module>
+    from .runner import AgentSessionManager, agy_version, is_termux_env
+E   ImportError: cannot import name 'is_termux_env' from 'agyhost.runner' (/home/runner/work/motionsalt-agent/motionsalt-agent/backend/agyhost/runner.py)
+_______________ ERROR collecting backend/tests/test_terminal.py ________________
+ImportError while importing test module '/home/runner/work/motionsalt-agent/motionsalt-agent/backend/tests/test_terminal.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend/tests/test_terminal.py:19: in <module>
+    from agyhost.server import create_app
+backend/agyhost/server.py:18: in <module>
+    from .runner import AgentSessionManager, agy_version, is_termux_env
+E   ImportError: cannot import name 'is_termux_env' from 'agyhost.runner' (/home/runner/work/motionsalt-agent/motionsalt-agent/backend/agyhost/runner.py)
+___________ ERROR collecting backend/tests/test_termux_migration.py ____________
+ImportError while importing test module '/home/runner/work/motionsalt-agent/motionsalt-agent/backend/tests/test_termux_migration.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+backend/tests/test_termux_migration.py:18: in <module>
+    from agyhost import connection, local_host, runner, terminal
+backend/agyhost/local_host.py:20: in <module>
+    from .runner import AgentSessionManager, ensure_agy_installed, is_termux_env
+E   ImportError: cannot import name 'is_termux_env' from 'agyhost.runner' (/home/runner/work/motionsalt-agent/motionsalt-agent/backend/agyhost/runner.py)
+=============================== warnings summary ===============================
+../../../../../opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+ERROR backend/tests/test_agyhost.py
+ERROR backend/tests/test_g1_backend_errors.py
+ERROR backend/tests/test_g1_diagnostics.py
+ERROR backend/tests/test_term_state_files.py
+ERROR backend/tests/test_terminal.py
+ERROR backend/tests/test_termux_migration.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 6 errors during collection !!!!!!!!!!!!!!!!!!!!
+========================= 1 warning, 6 errors in 0.71s =========================
