@@ -105,13 +105,14 @@ class TerminalTranscriptBuffer(
 
     companion object {
         private val OSC_REGEX = Regex("""\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)""")
-        private val CSI_CURSOR_MOVE = Regex("""\u001b\[(?:\d+(?:;\d+)?[HfGdABEF]|\?1049[hl]|\?47[hl]|2J|3J|K)""")
+        private val CSI_CURSOR_MOVE = Regex("""\u001b\[(?:\d*(?:;\d*)?[HfGdABEF]|\?1049[hl]|\?47[hl]|2J|3J|K)""")
         private val CSI_REGEX = Regex("""\u001b\[[0-9;?]*[ -/]*[@-~]""")
         private val ESC_OTHER = Regex("""\u001b[@-_]|\u001b\([A-Z0-9]""")
         private val BOX_OR_SPINNER = Regex("""^[\s─│┌┐└┘├┤┬┴┼━┃┏┓┗┛╭╮╯╰═║╔╗╚╝⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏·•\-_=|*]+$""")
 
         fun stripAnsiAndNormalize(input: String): String {
-            var s = OSC_REGEX.replace(input, "")
+            var s = input.replace("\r\n", "\n")
+            s = OSC_REGEX.replace(s, "")
             // Turn full-screen cursor positioning into line breaks so TUI columns don't mash together.
             s = CSI_CURSOR_MOVE.replace(s, "\n")
             s = CSI_REGEX.replace(s, "")
