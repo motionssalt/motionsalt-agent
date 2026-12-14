@@ -80,3 +80,4 @@ Decision: drive agy through **ACP** (structured tool_call/tool_call_update, sess
   - Added `registry.kill_stale()` on startup + `kill_leftovers()` on teardown in `colab.py`, plus `supervisor.py` to reopen dead tunnels passively.
   - Updated `pairing_card.failure_card()` and `colab.py` to display every attempted provider, failure kind, duration, reason, and network probe (all redacted via `Redactor([token])`).
   - Added `backend/tests/test_tunnel.py`, expanded `backend/tests/test_agyhost.py` (all-endpoints token auth + `colab.run` failure card/stale kill), and added `scripts/tunnel_smoke.py` + `.github/workflows/tunnel-smoke.yml`.
+- Verified F1 in CI: `backend-tests` run `49191851114` (15/15 passed) and `tunnel-smoke` run `49191851136` (simulated 429 fell back to real Pinggy `https://fwiyg-20-175-57-208.run.pinggy-free.link` answering 401/200; real `default_chain` via Cloudflare HTTP/2 answered 401/200; 0 leftover PIDs).

@@ -95,23 +95,23 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T01:23:38Z",
-  "last_session_note": "Started fix_round_1 queue (F1, F2, F3).",
+  "last_updated": "2026-12-14T01:28:36Z",
+  "last_session_note": "Completed and CI-verified F1 (tunnel fallback, 429 cooldown, stale cleanup, failure card); starting F2.",
   "fix_round_1": {
     "status": "in_progress",
-    "current_item": "F1",
+    "current_item": "F2",
     "started_at": "2026-12-14T01:23:38Z",
     "queue": [
       {
         "id": "F1",
         "title": "Tunnel fails to open (blocker)",
-        "status": "in_progress",
-        "notes": ""
+        "status": "done",
+        "notes": "Root cause: tunnel.py removed account-free SSH fallback providers (pinggy, localhost.run) that Upscaler uses, reset skip_cf every round (re-hammering 429), colab.py never called registry.kill_stale() on re-run, and pairing_card.failure_card discarded exc.attempts. Restored pinggy + localhost.run fallbacks, added cross-round 429 cooldown (cf_retry_at + parse_retry_after), kill_stale/Supervisor, and per-provider failure details on card. Verified in CI backend-tests 49191851114 (15/15 passed) and tunnel-smoke 49191851136 (simulated 429 -> real Pinggy 401/200 + real Cloudflare HTTP/2 401/200, 0 leftover PIDs)."
       },
       {
         "id": "F2",
         "title": "Notebook cell sometimes does not render",
-        "status": "pending",
+        "status": "in_progress",
         "notes": ""
       },
       {
