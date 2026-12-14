@@ -1,0 +1,35 @@
+name: G1 Idle Soak
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths: [ 'scripts/g1_soak.py', '.github/workflows/g1-soak.yml' ]
+jobs:
+  soak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        keepalive: [5, 120]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r backend/requirements.txt
+      - name: Soak
+        env:
+          KEEPALIVE: ${{ matrix.keepalive }}
+        run: |
+          set +e
+          python3 -u scripts/g1_soak.py > "$RUNNER_TEMP/soak.log" 2>&1
+          echo "$?" > "$RUNNER_TEMP/soak.status"
+          echo "EXIT $(cat $RUNNER_TEMP/soak.status)" >> "$RUNNER_TEMP/soak.log"
+      - name: Publish log
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_log_api.py soak-ka${{ matrix.keepalive }}-${{ github.run_id }} "$RUNNER_TEMP/soak.log"
