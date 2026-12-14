@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "/home/runner/work/motionsalt-agent/motionsalt-agent/scripts/tunnel_smoke.py", line 24, in <module>
+    from agyhost.server import create_app  # noqa: E402
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/motionsalt-agent/motionsalt-agent/backend/agyhost/server.py", line 18, in <module>
+    from .runner import AgentSessionManager, agy_version, is_termux_env
+ImportError: cannot import name 'is_termux_env' from 'agyhost.runner' (/home/runner/work/motionsalt-agent/motionsalt-agent/backend/agyhost/runner.py)
