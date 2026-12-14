@@ -1,0 +1,78 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /opt/hostedtoolcache/Python/3.12.16/x64/bin/python
+cachedir: .pytest_cache
+rootdir: /home/runner/work/motionsalt-agent/motionsalt-agent
+plugins: anyio-4.16.0
+collecting ... collected 5 items
+
+backend/tests/test_agyhost.py::AgyHostTest::test_connection_code_and_auth PASSED [ 20%]
+backend/tests/test_agyhost.py::AgyHostTest::test_end_to_end_login_save_restore_chat_and_runtime_restart FAILED [ 40%]
+backend/tests/test_agyhost.py::AgyHostTest::test_parse_models PASSED     [ 60%]
+backend/tests/test_agyhost.py::AgyHostTest::test_safe_extract_rejects_traversal PASSED [ 80%]
+backend/tests/test_agyhost.py::AgyHostTest::test_store_round_trip_account_separation_and_safe_replace PASSED [100%]
+
+=================================== FAILURES ===================================
+___ AgyHostTest.test_end_to_end_login_save_restore_chat_and_runtime_restart ____
+
+self = <test_agyhost.AgyHostTest testMethod=test_end_to_end_login_save_restore_chat_and_runtime_restart>
+
+    def test_end_to_end_login_save_restore_chat_and_runtime_restart(self):
+        from fastapi.testclient import TestClient
+    
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            fake_agy = d / "agy"
+            _make_fake_agy(fake_agy)
+    
+            shared_store = FakeGitHubStore(private=True)
+            home1 = d / "home1"
+            home1.mkdir()
+            ws1 = d / "ws1"
+    
+            mgr1 = AgentSessionManager(
+                agy_bin=str(fake_agy),
+                home_dir=home1,
+                workspaces_root=ws1,
+                store_factory=lambda tok, repo: shared_store,
+            )
+            tok = "test-session-token-123"
+            client1 = TestClient(create_app(mgr1, tok, "s1"))
+    
+            # 1. Unauthorized health must match tunnel.is_our_401
+            r401 = client1.get("/api/v1/health")
+            self.assertEqual(r401.status_code, 401)
+            self.assertTrue(is_our_401(r401.status_code, r401.text))
+    
+            hdr = {"Authorization": f"Bearer {tok}"}
+            self.assertEqual(client1.get("/api/v1/health", headers=hdr).status_code, 200)
+    
+            # 2. Refuse public repo
+            r_pub = client1.post("/api/v1/session/init", headers=hdr, json={
+                "github_pat": "pat", "account_id": "acct1", "data_repo": "motionssalt/motionsalt-agent"
+            })
+            self.assertEqual(r_pub.status_code, 400)
+    
+            # 3. Init on clean runtime -> not signed in yet
+            r_init = client1.post("/api/v1/session/init", headers=hdr, json={
+                "github_pat": "pat", "account_id": "acct1", "data_repo": "motionssalt/motionsalt-agent-data"
+            })
+            self.assertEqual(r_init.status_code, 200)
+            self.assertFalse(r_init.json()["signed_in"])
+    
+            # 4. Login flow -> saves auth.tgz to shared_store
+            r_start = client1.post("/api/v1/auth/login/start", headers=hdr)
+            self.assertIn("accounts.google.com", r_start.json()["url"])
+            r_sub = client1.post("/api/v1/auth/login/submit", headers=hdr, json={"code": "goodcode1"})
+>           self.assertTrue(r_sub.json()["ok"])
+E           AssertionError: False is not true
+
+backend/tests/test_agyhost.py:327: AssertionError
+=============================== warnings summary ===============================
+backend/tests/test_agyhost.py::AgyHostTest::test_end_to_end_login_save_restore_chat_and_runtime_restart
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED backend/tests/test_agyhost.py::AgyHostTest::test_end_to_end_login_save_restore_chat_and_runtime_restart - AssertionError: False is not true
+============== 1 failed, 4 passed, 1 warning in 90.52s (0:01:30) ===============
