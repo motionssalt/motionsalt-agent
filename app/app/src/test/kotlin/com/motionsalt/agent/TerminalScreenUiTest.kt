@@ -1,7 +1,6 @@
 package com.motionsalt.agent
 
 import android.app.Application
-import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -249,7 +248,13 @@ class TerminalScreenUiTest {
             onOpenUrl = {},
             onNote = {},
         )
-        val webView = WebView(ctx)
+        val bgColors = mutableListOf<Int>()
+        val webView = object : WebView(ctx) {
+            override fun setBackgroundColor(color: Int) {
+                bgColors += color
+                super.setBackgroundColor(color)
+            }
+        }
         try {
             controller.attachWebView(webView, dark = false)
 
@@ -261,10 +266,10 @@ class TerminalScreenUiTest {
             assertFalse(webView.settings.useWideViewPort)
             assertFalse(webView.settings.loadWithOverviewMode)
             assertFalse(webView.settings.isAlgorithmicDarkeningAllowed)
-            assertEquals(0xFFFAFBFD.toInt(), (webView.background as ColorDrawable).color)
+            assertEquals(listOf(0xFFFAFBFD.toInt()), bgColors)
 
             controller.setDark(true)
-            assertEquals(0xFF0A0E14.toInt(), (webView.background as ColorDrawable).color)
+            assertEquals(listOf(0xFFFAFBFD.toInt(), 0xFF0A0E14.toInt()), bgColors)
         } finally {
             controller.detachWebView(webView)
             scope.cancel()
