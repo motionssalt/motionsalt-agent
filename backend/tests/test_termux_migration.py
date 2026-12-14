@@ -127,8 +127,15 @@ def test_starlette_fallback_serves_terminal_rest_and_ws(tmp_path, monkeypatch):
                 hello = ws.receive_json()
                 assert hello["t"] == "hello"
                 assert hello["cols"] == 80
-                ws.send_json({"t": "in", "d": "z"})
                 got = b""
+                for _ in range(100):
+                    msg = ws.receive()
+                    if msg.get("bytes") is not None:
+                        got += msg["bytes"]
+                        if b"READY" in got:
+                            break
+                assert b"READY" in got
+                ws.send_json({"t": "in", "d": "z"})
                 for _ in range(100):
                     msg = ws.receive()
                     if msg.get("bytes") is not None:
