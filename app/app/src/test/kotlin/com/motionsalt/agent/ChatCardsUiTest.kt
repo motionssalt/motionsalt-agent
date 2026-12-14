@@ -1,5 +1,6 @@
 package com.motionsalt.agent
 
+import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,7 +21,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import android.app.Application
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -57,6 +57,7 @@ class ChatCardsUiTest {
                     )
                     TimelineItemView(
                         item = TimelineItem.ToolCard(
+                            key = "tool_tc1",
                             id = "tc1",
                             kind = "execute",
                             title = "Run pytest",
@@ -69,6 +70,7 @@ class ChatCardsUiTest {
                     )
                     TimelineItemView(
                         item = TimelineItem.ToolCard(
+                            key = "tool_tc2",
                             id = "tc2",
                             kind = "edit",
                             title = "Edit App.kt",
@@ -79,7 +81,9 @@ class ChatCardsUiTest {
                     )
                     TimelineItemView(
                         item = TimelineItem.PermissionCard(
+                            key = "perm_1",
                             id = "perm1",
+                            toolId = "tc1",
                             title = "Allow shell command?",
                             options = listOf(PermissionOption("allow", "Allow once", "allow_once")),
                         ),
@@ -109,9 +113,11 @@ class ChatCardsUiTest {
         rule.onNodeWithText("Everything passed.").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Tunnel lost").performScrollTo().assertIsDisplayed()
 
-        // Expand Reasoning card and tap Permission choice
+        // Expand Reasoning card & Execute Tool card, and tap Permission choice
         rule.onNodeWithText("Reasoning").performScrollTo().performClick()
         rule.onNodeWithText("Checking module graph").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("pytest -q").performScrollTo().performClick()
+        rule.onNodeWithText("5 passed").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Allow once").performScrollTo().performClick()
         assertEquals("allow" to "Allow once", chosenOption)
     }
