@@ -1,0 +1,121 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.7.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:processResources NO-SOURCE
+> Task :core:processTestResources NO-SOURCE
+> Task :colabhost:preBuild UP-TO-DATE
+> Task :colabhost:preDebugBuild UP-TO-DATE
+> Task :colabhost:generateDebugResources
+> Task :colabhost:packageDebugResources
+> Task :colabhost:processDebugNavigationResources
+> Task :colabhost:preDebugUnitTestBuild UP-TO-DATE
+> Task :colabhost:javaPreCompileDebug
+> Task :colabhost:writeDebugAarMetadata
+> Task :colabhost:mapDebugSourceSetPaths
+> Task :colabhost:parseDebugLocalResources
+> Task :colabhost:checkDebugUnitTestAarMetadata
+> Task :colabhost:mapDebugUnitTestSourceSetPaths
+> Task :colabhost:generateDebugUnitTestResources
+> Task :colabhost:compileDebugLibraryResources
+> Task :colabhost:generateDebugRFile
+> Task :colabhost:extractDeepLinksDebug
+> Task :colabhost:javaPreCompileDebugUnitTest
+> Task :colabhost:generateDebugUnitTestAssets UP-TO-DATE
+> Task :colabhost:generateDebugAssets UP-TO-DATE
+> Task :colabhost:mergeDebugAssets
+> Task :colabhost:mergeDebugUnitTestAssets
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :colabhost:processDebugManifest
+> Task :app:generateDebugBuildConfig
+> Task :colabhost:mergeDebugUnitTestResources
+> Task :colabhost:mergeDebugUnitTestManifest
+> Task :colabhost:processDebugUnitTestManifest
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :colabhost:processDebugUnitTestResources
+> Task :app:processDebugNavigationResources
+> Task :colabhost:packageDebugUnitTestForUnitTest
+> Task :colabhost:generateDebugUnitTestConfig
+> Task :app:javaPreCompileDebug
+> Task :app:parseDebugLocalResources
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugRFile
+> Task :app:compileDebugNavigationResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:processDebugManifestForPackage
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:mergeDebugUnitTestManifest
+> Task :app:processDebugUnitTestManifest
+> Task :app:mergeDebugResources
+> Task :app:processDebugResources
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:generateDebugUnitTestConfig
+> Task :core:compileKotlin
+> Task :core:compileJava NO-SOURCE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar
+> Task :core:compileTestKotlin
+> Task :core:compileTestJava NO-SOURCE
+> Task :core:testClasses UP-TO-DATE
+> Task :core:test
+> Task :colabhost:compileDebugKotlin
+> Task :colabhost:compileDebugJavaWithJavac NO-SOURCE
+> Task :colabhost:processDebugJavaRes
+> Task :colabhost:bundleLibRuntimeToJarDebug
+> Task :colabhost:bundleLibCompileToJarDebug
+> Task :colabhost:compileDebugUnitTestKotlin
+> Task :colabhost:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :colabhost:processDebugUnitTestJavaRes
+
+> Task :colabhost:testDebugUnitTest
+
+ColabAccountStoreTest > isolatesAndRemovesAccounts STARTED
+
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/main/kotlin/com/motionsalt/agent/ui/HomeAndSettingsScreens.kt:357:40 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+
+> Task :colabhost:testDebugUnitTest
+
+ColabAccountStoreTest > isolatesAndRemovesAccounts PASSED
+
+ColabHostControllerTest > enforcesSignInAndColabAllowLists STARTED
+
+ColabHostControllerTest > enforcesSignInAndColabAllowLists PASSED
+
+> Task :app:compileDebugJavaWithJavac
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:processDebugJavaRes
+> Task :app:bundleDebugClassesToCompileJar
+
+> Task :app:compileDebugUnitTestKotlin FAILED
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/test/kotlin/com/motionsalt/agent/ChatCardsUiTest.kt:66:29 No value passed for parameter 'key'.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/test/kotlin/com/motionsalt/agent/ChatCardsUiTest.kt:76:29 No value passed for parameter 'key'.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/test/kotlin/com/motionsalt/agent/ChatCardsUiTest.kt:84:29 No value passed for parameter 'key'.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/test/kotlin/com/motionsalt/agent/ChatCardsUiTest.kt:84:29 No value passed for parameter 'toolId'.
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1797207564218.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileDebugUnitTestKotlin' (registered by plugin 'com.android.internal.application').
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.btapi.BuildToolsApiCompilationWork
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 53s
+63 actionable tasks: 63 executed
