@@ -1,0 +1,271 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.7.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:processResources NO-SOURCE
+> Task :core:processTestResources NO-SOURCE
+> Task :colabhost:preBuild UP-TO-DATE
+> Task :colabhost:preDebugBuild UP-TO-DATE
+> Task :colabhost:generateDebugResources
+> Task :colabhost:packageDebugResources
+> Task :colabhost:processDebugNavigationResources
+> Task :colabhost:preDebugUnitTestBuild UP-TO-DATE
+> Task :colabhost:javaPreCompileDebug
+> Task :colabhost:writeDebugAarMetadata
+> Task :colabhost:mapDebugSourceSetPaths
+> Task :colabhost:parseDebugLocalResources
+> Task :colabhost:checkDebugUnitTestAarMetadata
+> Task :colabhost:mapDebugUnitTestSourceSetPaths
+> Task :colabhost:compileDebugLibraryResources
+> Task :colabhost:generateDebugUnitTestResources
+> Task :colabhost:generateDebugRFile
+> Task :colabhost:extractDeepLinksDebug
+> Task :colabhost:javaPreCompileDebugUnitTest
+> Task :colabhost:generateDebugUnitTestAssets UP-TO-DATE
+> Task :colabhost:generateDebugAssets UP-TO-DATE
+> Task :colabhost:mergeDebugAssets
+> Task :colabhost:mergeDebugUnitTestAssets
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :colabhost:processDebugManifest
+> Task :app:generateDebugBuildConfig
+> Task :colabhost:mergeDebugUnitTestResources
+> Task :colabhost:mergeDebugUnitTestManifest
+> Task :colabhost:processDebugUnitTestManifest
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :colabhost:processDebugUnitTestResources
+> Task :app:processDebugNavigationResources
+> Task :colabhost:packageDebugUnitTestForUnitTest
+> Task :colabhost:generateDebugUnitTestConfig
+> Task :app:javaPreCompileDebug
+> Task :app:parseDebugLocalResources
+> Task :app:mapDebugSourceSetPaths
+> Task :app:checkDebugAarMetadata
+> Task :app:generateDebugRFile
+> Task :app:compileDebugNavigationResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:processDebugManifestForPackage
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:mergeDebugResources
+> Task :app:mergeDebugUnitTestManifest
+> Task :app:processDebugUnitTestManifest
+> Task :app:processDebugResources
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:generateDebugUnitTestConfig
+> Task :core:compileKotlin
+> Task :core:compileJava NO-SOURCE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar
+> Task :core:compileTestKotlin
+> Task :core:compileTestJava NO-SOURCE
+> Task :core:testClasses UP-TO-DATE
+> Task :core:test
+> Task :colabhost:compileDebugKotlin
+> Task :colabhost:compileDebugJavaWithJavac NO-SOURCE
+> Task :colabhost:processDebugJavaRes
+> Task :colabhost:bundleLibRuntimeToJarDebug
+> Task :colabhost:bundleLibCompileToJarDebug
+> Task :colabhost:compileDebugUnitTestKotlin
+> Task :colabhost:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :colabhost:processDebugUnitTestJavaRes
+
+> Task :colabhost:testDebugUnitTest
+
+ColabAccountStoreTest > isolatesAndRemovesAccounts STARTED
+
+ColabAccountStoreTest > isolatesAndRemovesAccounts PASSED
+
+ColabHostControllerTest > mainFrameFailureSurvivesPageFinishedAndClearsOnRetry STARTED
+
+ColabHostControllerTest > mainFrameFailureSurvivesPageFinishedAndClearsOnRetry PASSED
+
+ColabHostControllerTest > logsOnlySanitizedConsoleAndLoadDetails STARTED
+
+ColabHostControllerTest > logsOnlySanitizedConsoleAndLoadDetails PASSED
+
+ColabHostControllerTest > enforcesSignInAndColabAllowLists STARTED
+
+ColabHostControllerTest > enforcesSignInAndColabAllowLists PASSED
+
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/main/kotlin/com/motionsalt/agent/ui/HomeAndSettingsScreens.kt:467:40 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/main/kotlin/com/motionsalt/agent/ui/HomeAndSettingsScreens.kt:819:48 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/main/kotlin/com/motionsalt/agent/ui/TerminalFilesSheet.kt:208:103 'val Icons.Filled.InsertDriveFile: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.InsertDriveFile.
+w: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/main/kotlin/com/motionsalt/agent/ui/TerminalScreen.kt:110:21 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/main/kotlin/com/motionsalt/agent/ui/TerminalWebViewController.kt:602:55 'static field SHOW_IMPLICIT: Int' is deprecated. Deprecated in Java.
+
+> Task :app:compileDebugJavaWithJavac
+> Task :app:processDebugJavaRes
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
+
+> Task :app:compileDebugUnitTestKotlin
+w: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/test/kotlin/com/motionsalt/agent/ChatCardsUiTest.kt:31:16 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/test/kotlin/com/motionsalt/agent/ColabLoadFailureUiTest.kt:19:33 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/test/kotlin/com/motionsalt/agent/PartAFixesUiTest.kt:44:16 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/test/kotlin/com/motionsalt/agent/PartALocalFirstTest.kt:67:16 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/test/kotlin/com/motionsalt/agent/PartBAgentSwitcherTest.kt:32:16 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/test/kotlin/com/motionsalt/agent/PartBApiKeysTest.kt:40:16 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/test/kotlin/com/motionsalt/agent/PartBSettingsUiTest.kt:27:16 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/src/test/kotlin/com/motionsalt/agent/TerminalScreenUiTest.kt:49:16 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+
+> Task :app:testDebugUnitTest
+
+AppResourcesAndColabHostTest > adaptiveIconAndMonochromeVectorsExistAndAreDistinct STARTED
+
+AppResourcesAndColabHostTest > adaptiveIconAndMonochromeVectorsExistAndAreDistinct PASSED
+
+ChatCardsUiTest > rendersAllTimelineCardTypesAndInteractiveControls STARTED
+
+ChatCardsUiTest > rendersAllTimelineCardTypesAndInteractiveControls PASSED
+
+ColabLoadFailureUiTest > failedLoadShowsMessageAndRetryInvokesCallback STARTED
+
+ColabLoadFailureUiTest > failedLoadShowsMessageAndRetryInvokesCallback PASSED
+
+GitHubDataRepoClientTest > refusesPublicCodeRepoAndPublicFlag STARTED
+
+GitHubDataRepoClientTest > refusesPublicCodeRepoAndPublicFlag PASSED
+
+GitHubDataRepoClientTest > accountSlugMatchesBackendDataStoreLayout STARTED
+
+GitHubDataRepoClientTest > accountSlugMatchesBackendDataStoreLayout PASSED
+
+PartAFixesUiTest > a6_sessionServiceCreatesAllChannels STARTED
+
+PartAFixesUiTest > a6_sessionServiceCreatesAllChannels PASSED
+
+PartAFixesUiTest > a7_terminalShowsRoutedViaModelAndMinimizeButton STARTED
+
+PartAFixesUiTest > a7_terminalShowsRoutedViaModelAndMinimizeButton PASSED
+
+PartAFixesUiTest > a4_inlineTranscriptHistoryFiltersAndLoadsRemote STARTED
+
+PartAFixesUiTest > a4_inlineTranscriptHistoryFiltersAndLoadsRemote PASSED
+
+PartAFixesUiTest > a3_minimizedBarRestoresBothColabAndTerminal STARTED
+
+PartAFixesUiTest > a3_minimizedBarRestoresBothColabAndTerminal PASSED
+
+PartAFixesUiTest > a5_batteryIntentUsesDirectSystemPopupAndSettingsShowsPermissionControls STARTED
+
+PartAFixesUiTest > a5_batteryIntentUsesDirectSystemPopupAndSettingsShowsPermissionControls FAILED
+    java.lang.AssertionError: Assert failed: The component with Text + InputText + EditableText contains 'Permissions & Keep-Alive' (ignoreCase: false) is not displayed!
+        at androidx.compose.ui.test.AssertionsKt.assertIsDisplayed(Assertions.kt:35)
+        at com.motionsalt.agent.PartAFixesUiTest.a5_batteryIntentUsesDirectSystemPopupAndSettingsShowsPermissionControls(PartAFixesUiTest.kt:117)
+
+PartALocalFirstTest > uiDisplaysLatencyOfflineQueueTransfersTranscriptAndCachedFiles STARTED
+
+PartALocalFirstTest > uiDisplaysLatencyOfflineQueueTransfersTranscriptAndCachedFiles PASSED
+
+PartALocalFirstTest > webViewHostSurvivesRouteChangesWithoutDestruction STARTED
+
+PartALocalFirstTest > webViewHostSurvivesRouteChangesWithoutDestruction PASSED
+
+PartALocalFirstTest > localCacheRespondsImmediatelyUnder2sDelayAndCutConnection STARTED
+
+PartALocalFirstTest > localCacheRespondsImmediatelyUnder2sDelayAndCutConnection PASSED
+
+PartALocalFirstTest > composeDraftOfflineQueueAndDirectKeyModeRespondImmediately STARTED
+
+PartALocalFirstTest > composeDraftOfflineQueueAndDirectKeyModeRespondImmediately PASSED
+
+PartALocalFirstTest > backgroundTransfersResumeAfterDropWithoutBlockingUi STARTED
+
+PartALocalFirstTest > backgroundTransfersResumeAfterDropWithoutBlockingUi PASSED
+
+PartALocalFirstTest > offlineFilesCachePreviewAndTranscriptSearchRespondLocally STARTED
+
+PartALocalFirstTest > offlineFilesCachePreviewAndTranscriptSearchRespondLocally PASSED
+
+PartALocalFirstTest > localTranscriptSearchFiltersOffline STARTED
+
+PartALocalFirstTest > localTranscriptSearchFiltersOffline PASSED
+
+PartBAgentSwitcherTest > terminalMoreMenuSwitchesBetweenAntigravityAndOpenCode STARTED
+
+PartBAgentSwitcherTest > terminalMoreMenuSwitchesBetweenAntigravityAndOpenCode PASSED
+
+PartBAgentSwitcherTest > appPrefsAndApiClientCarryAgentSelection STARTED
+
+PartBAgentSwitcherTest > appPrefsAndApiClientCarryAgentSelection PASSED
+
+PartBApiKeysTest > settingsScreenDisplaysWarningAndSavesApiKeys STARTED
+
+PartBApiKeysTest > settingsScreenDisplaysWarningAndSavesApiKeys PASSED
+
+PartBApiKeysTest > providerKeyTesterDoesNotExposeSecrets STARTED
+
+PartBApiKeysTest > providerKeyTesterDoesNotExposeSecrets PASSED
+
+PartBApiKeysTest > syncProviderKeysReadsAndWritesTeamKeysRelease STARTED
+
+PartBApiKeysTest > syncProviderKeysReadsAndWritesTeamKeysRelease PASSED
+
+PartBApiKeysTest > encryptedStorageAndRedactionAndLwwMerge STARTED
+
+PartBApiKeysTest > encryptedStorageAndRedactionAndLwwMerge PASSED
+
+PartBSettingsUiTest > runCommandsWithoutAskingDefaultsOnAndToggles STARTED
+
+PartBSettingsUiTest > runCommandsWithoutAskingDefaultsOnAndToggles PASSED
+
+PatKeystoreStorageTest > encryptsMasksAndClearsPat STARTED
+
+PatKeystoreStorageTest > encryptsMasksAndClearsPat PASSED
+
+TerminalApiClientTest > sessionFilesUploadDownloadAndSaveRoundTrip STARTED
+
+TerminalApiClientTest > sessionFilesUploadDownloadAndSaveRoundTrip PASSED
+
+TerminalScreenUiTest > returnToTerminalButtonAndSessionControlsInvokeCallbacks STARTED
+
+TerminalScreenUiTest > returnToTerminalButtonAndSessionControlsInvokeCallbacks PASSED
+
+TerminalScreenUiTest > showColabDisconnectAndReturnToTerminalWorkAfterFailure STARTED
+
+TerminalScreenUiTest > showColabDisconnectAndReturnToTerminalWorkAfterFailure PASSED
+
+TerminalScreenUiTest > filesSheetNavigatesInsertsAndDownloads STARTED
+
+TerminalScreenUiTest > filesSheetNavigatesInsertsAndDownloads PASSED
+
+TerminalScreenUiTest > activeTeammatesBannerIsDisplayedWhenPeersAreActive STARTED
+
+TerminalScreenUiTest > activeTeammatesBannerIsDisplayedWhenPeersAreActive PASSED
+
+TerminalScreenUiTest > extraKeysPasteAndSignInLinkBannerWork STARTED
+
+TerminalScreenUiTest > extraKeysPasteAndSignInLinkBannerWork PASSED
+
+TerminalScreenUiTest > terminalWebViewControllerConfiguresFullSizeScrollbarsAndThemeBackground STARTED
+
+TerminalScreenUiTest > terminalWebViewControllerConfiguresFullSizeScrollbarsAndThemeBackground PASSED
+
+32 tests completed, 1 failed
+
+> Task :app:testDebugUnitTest FAILED
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797256198938.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/app/build/reports/tests/testDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 1m 26s
+65 actionable tasks: 65 executed
