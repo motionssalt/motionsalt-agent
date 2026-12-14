@@ -86,8 +86,8 @@
     "Background keep-alive under Android Doze / screen-off behavior depends on device OEM battery policy and must be tested on a physical phone."
   ],
   "deployment": {
-    "release_tag": "app-v1.0.7",
-    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.7",
+    "release_tag": "app-v1.0.9",
+    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.9",
     "secrets_expected": [
       "KEYSTORE_B64",
       "KEYSTORE_PASSWORD",
@@ -95,6 +95,6 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T00:29:00Z",
-  "last_session_note": "Queues 1-7 complete. Backend pytest (49183970049) and Android tests + signed APK release app-v1.0.7 (49184649365) passed."
+  "last_updated": "2026-12-14T01:15:30Z",
+  "last_session_note": "Fixed Colab WebView cell rendering + notebook form metadata, replaced app icon with original MOTIONSALT Agent adaptive/monochrome design, added notebook & icon tests, and released app-v1.0.9 (run 49189974723)."
 }

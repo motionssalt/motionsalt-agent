@@ -6,7 +6,7 @@ A native Android chat front end (Kotlin + Jetpack Compose) for Google's official
 
 ## 1. Install the Android App
 
-1. Open [GitHub Releases](https://github.com/motionssalt/motionsalt-agent/releases) and download an APK from the latest release (`app-v1.0.7` or newer):
+1. Open [GitHub Releases](https://github.com/motionssalt/motionsalt-agent/releases) and download an APK from the latest release (`app-v1.0.9` or newer):
    - **`MOTIONSALT-Agent-*-arm64-v8a.apk`** — recommended for most modern Android phones (smaller download).
    - **`MOTIONSALT-Agent-*-universal.apk`** — works on all supported CPU architectures (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
 2. Requires **Android 8.0 (API 26)** or newer.
