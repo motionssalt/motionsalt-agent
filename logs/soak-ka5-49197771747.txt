@@ -1,0 +1,19 @@
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/uvicorn/protocols/websockets/websockets_impl.py:41: UvicornDeprecationWarning: The `websockets` implementation is deprecated, and `--ws websockets` will point at the `websockets-sansio` implementation in a future release. Use `--ws websockets-sansio` or `--ws auto` to switch now.
+  warnings.warn(
+Opening tunnel with Cloudflare (HTTP/2) (attempt 1/8)...
+Tunnel ready via Cloudflare (HTTP/2).
+KEEPALIVE=5 provider=cloudflared
+--- after idle 0s
+[  0.1s] health -> 200 2 ok=True body='{"ok":true,"session_id":"soak","uptime_s":30.8,"agy_version":"agy 1.5.30-soak","restarts":0,"last_error":""}'
+--- after idle 3s
+[  0.1s] health -> 200 2 ok=True body='{"ok":true,"session_id":"soak","uptime_s":33.9,"agy_version":"agy 1.5.30-soak","restarts":0,"last_error":""}'
+--- after idle 8s
+[  0.1s] health -> 200 2 ok=True body='{"ok":true,"session_id":"soak","uptime_s":42.0,"agy_version":"agy 1.5.30-soak","restarts":0,"last_error":""}'
+--- after idle 20s
+[  0.1s] health -> 200 2 ok=True body='{"ok":true,"session_id":"soak","uptime_s":62.1,"agy_version":"agy 1.5.30-soak","restarts":0,"last_error":""}'
+--- after idle 40s
+[  0.3s] health -> 200 2 ok=True body='{"ok":true,"session_id":"soak","uptime_s":102.4,"agy_version":"agy 1.5.30-soak","restarts":0,"last_error":""}'
+--- after idle 100s
+[  0.4s] health -> 200 2 ok=True body='{"ok":true,"session_id":"soak","uptime_s":202.7,"agy_version":"agy 1.5.30-soak","restarts":0,"last_error":""}'
+RESULT keepalive=5 failures=0
+EXIT 0
