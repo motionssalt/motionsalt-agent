@@ -6,10 +6,13 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Message
 import android.util.Log
+import android.webkit.ConsoleMessage
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.motionsalt.core.COLAB_NOTEBOOK
@@ -36,12 +39,15 @@ data class PendingNavChoice(
     val reason: String,
 )
 
+enum class ColabLoadFailure { NETWORK, HTTP }
+
 data class ColabHostUiSnapshot(
     val activeAccount: ColabAccount? = null,
     val currentUrl: String = "",
     val pageTitle: String = "",
     val progress: Int = 0,
     val isLoading: Boolean = false,
+    val loadFailure: ColabLoadFailure? = null,
     val keepAliveActive: Boolean = false,
     val multiProfileSupported: Boolean = true,
     val hasPopup: Boolean = false,
@@ -130,7 +136,7 @@ class ColabHostController(
             )
         ) {
             NavDecision.Allow -> {
-                _snapshot.update { it.copy(currentUrl = url, isLoading = true, progress = 10) }
+                _snapshot.update { it.copy(currentUrl = url, isLoading = true, progress = 10, loadFailure = null) }
                 cancelFilePicker?.invoke()
                 wv.loadUrl(url)
             }
@@ -145,7 +151,7 @@ class ColabHostController(
 
     fun reload() {
         mainWebView?.let { wv ->
-            _snapshot.update { it.copy(isLoading = true, progress = 15) }
+            _snapshot.update { it.copy(isLoading = true, progress = 15, loadFailure = null) }
             cancelFilePicker?.invoke()
             wv.reload()
         }
@@ -202,6 +208,7 @@ class ColabHostController(
                 pageTitle = "",
                 progress = 0,
                 isLoading = false,
+                loadFailure = null,
                 keepAliveActive = false,
                 hasPopup = false,
             )
@@ -247,6 +254,7 @@ class ColabHostController(
                 pageTitle = "",
                 progress = 0,
                 isLoading = false,
+                loadFailure = null,
                 multiProfileSupported = applied || profileEngine.isMultiProfileSupported(),
             )
         }
@@ -268,8 +276,16 @@ class ColabHostController(
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 cancelFilePicker?.invoke()
-                _snapshot.update { it.copy(currentUrl = url, isLoading = true, progress = 15) }
+                _snapshot.update { it.copy(currentUrl = url, isLoading = true, progress = 15, loadFailure = null) }
                 checkSignInCompletion(url)
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                recordLoadFailure(view, request, ColabLoadFailure.NETWORK, error.errorCode)
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                recordLoadFailure(view, request, ColabLoadFailure.HTTP, response.statusCode)
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
@@ -281,6 +297,7 @@ class ColabHostController(
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                if (view !== mainWebView || _snapshot.value.loadFailure != null) return
                 _snapshot.update {
                     it.copy(
                         currentUrl = url,
@@ -299,9 +316,16 @@ class ColabHostController(
         }
         wv.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
+                if (view !== mainWebView) return
                 _snapshot.update {
-                    it.copy(progress = newProgress, isLoading = newProgress < 100)
+                    if (it.loadFailure != null) it else it.copy(progress = newProgress, isLoading = newProgress < 100)
                 }
+            }
+
+            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                if (wv === mainWebView) logConsoleWarning(message)
+                // Prevent WebView's default logger from writing raw console text.
+                return true
             }
 
             override fun onReceivedTitle(view: WebView, title: String?) {
@@ -408,6 +432,30 @@ class ColabHostController(
                 closePopup()
             }
         }
+    }
+
+    private fun recordLoadFailure(view: WebView, request: WebResourceRequest, failure: ColabLoadFailure, code: Int) {
+        if (view !== mainWebView) return
+        val frame = if (request.isForMainFrame) "main" else "subresource"
+        // URLs and error descriptions can contain account or pairing credentials.
+        Log.w(TAG, "WebView load failure type=$failure code=$code frame=$frame")
+        if (request.isForMainFrame) {
+            _snapshot.update { it.copy(loadFailure = failure, isLoading = false, progress = 0) }
+        }
+    }
+
+    private fun logConsoleWarning(message: ConsoleMessage) {
+        val level = message.messageLevel()
+        if (level != ConsoleMessage.MessageLevel.ERROR && level != ConsoleMessage.MessageLevel.WARNING) return
+        val text = message.message()
+        val category = when {
+            text.contains("Content Security Policy", ignoreCase = true) -> "csp"
+            text.contains("CORS", ignoreCase = true) -> "cors"
+            text.contains("Failed to load resource", ignoreCase = true) -> "resource"
+            text.contains("Uncaught", ignoreCase = true) -> "javascript"
+            else -> "other"
+        }
+        Log.w(TAG, "WebView console level=$level category=$category line=${message.lineNumber()}")
     }
 
     fun evaluateNavigationForTest(

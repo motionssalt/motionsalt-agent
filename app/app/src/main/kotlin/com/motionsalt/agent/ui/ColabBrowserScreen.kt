@@ -49,6 +49,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.motionsalt.agent.colab.ColabHostManager
 import com.motionsalt.agent.colab.ColabHostMode
 import com.motionsalt.agent.colab.ColabHostState
+import com.motionsalt.colabhost.ColabLoadFailure
 import com.motionsalt.colabhost.ScreenSecurity
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -156,7 +157,10 @@ fun ColabBrowserChromeAndBanners(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (state.usageLimitReason != null) {
+        val loadFailure = state.loadFailure
+        if (loadFailure != null) {
+            ColabLoadFailureBanner(loadFailure, onRetry = manager::reload)
+        } else if (state.usageLimitReason != null) {
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
                 modifier = Modifier.fillMaxWidth(),
@@ -231,6 +235,28 @@ fun ColabBrowserChromeAndBanners(
                 TextButton(onClick = { showPasteDialog = false }) { Text("Cancel") }
             },
         )
+    }
+}
+
+@Composable
+internal fun ColabLoadFailureBanner(failure: ColabLoadFailure, onRetry: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = when (failure) {
+                    ColabLoadFailure.NETWORK -> "Couldn't load the page. Check your connection and retry."
+                    ColabLoadFailure.HTTP -> "The server couldn't load this page. Retry to open it again."
+                },
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onRetry) { Text("Retry") }
+        }
     }
 }
 

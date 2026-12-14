@@ -81,3 +81,7 @@ Decision: drive agy through **ACP** (structured tool_call/tool_call_update, sess
   - Updated `pairing_card.failure_card()` and `colab.py` to display every attempted provider, failure kind, duration, reason, and network probe (all redacted via `Redactor([token])`).
   - Added `backend/tests/test_tunnel.py`, expanded `backend/tests/test_agyhost.py` (all-endpoints token auth + `colab.run` failure card/stale kill), and added `scripts/tunnel_smoke.py` + `.github/workflows/tunnel-smoke.yml`.
 - Verified F1 in CI: `backend-tests` run `49191851114` (15/15 passed) and `tunnel-smoke` run `49191851136` (simulated 429 fell back to real Pinggy `https://fwiyg-20-175-57-208.run.pinggy-free.link` answering 401/200; real `default_chain` via Cloudflare HTTP/2 answered 401/200; 0 leftover PIDs).
+
+## 2026-12-14T01:32:06Z Fix Round 1 — F2: WebView failure visibility and retry
+- Kept the notebook schema, exact-size WebView host and allow-list fixes from 1.0.9. Their defects are documented above; the exact trigger of the intermittent signed-in header-only page has not been reproduced. Main-frame network/HTTP failures previously had no app error or retry banner, and console/load diagnostics were absent.
+- Logcat tag `ColabHost` records only failure class, code, frame, or console warning/error category and line. It does not write raw console text, URLs or error descriptions. Non-main-frame failures are diagnostic only; main-frame failures clear loading and show Retry, which reloads in the existing profile. Verification pending in Android CI.

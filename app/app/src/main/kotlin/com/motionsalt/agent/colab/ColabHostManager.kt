@@ -11,6 +11,7 @@ import com.motionsalt.colabhost.ColabAccountStore
 import com.motionsalt.colabhost.ColabHostController
 import com.motionsalt.colabhost.ColabHostWebView
 import com.motionsalt.colabhost.PendingNavChoice
+import com.motionsalt.colabhost.ColabLoadFailure
 import com.motionsalt.core.COLAB_NOTEBOOK
 import com.motionsalt.core.ColabCardAndStatusDetector
 import com.motionsalt.core.ColabPageSignal
@@ -41,6 +42,7 @@ data class ColabHostState(
     val pageTitle: String = "",
     val progress: Int = 0,
     val isLoading: Boolean = false,
+    val loadFailure: ColabLoadFailure? = null,
     val hasPopup: Boolean = false,
     val multiProfileSupported: Boolean = true,
     val usageLimitReason: String? = null,
@@ -109,6 +111,7 @@ class ColabHostManager(
                         pageTitle = snap.pageTitle,
                         progress = snap.progress,
                         isLoading = snap.isLoading,
+                        loadFailure = snap.loadFailure,
                         hasPopup = snap.hasPopup,
                         multiProfileSupported = snap.multiProfileSupported,
                         isSessionActive = snap.keepAliveActive,
@@ -226,6 +229,7 @@ class ColabHostManager(
                 pageTitle = "",
                 progress = 0,
                 isLoading = false,
+                loadFailure = null,
             )
         }
     }
@@ -270,6 +274,7 @@ class ColabHostManager(
                 pageTitle = snap.pageTitle,
                 progress = snap.progress,
                 isLoading = snap.isLoading,
+                loadFailure = snap.loadFailure,
                 hasPopup = snap.hasPopup,
                 multiProfileSupported = snap.multiProfileSupported,
                 hasWebView = controller.webView != null,

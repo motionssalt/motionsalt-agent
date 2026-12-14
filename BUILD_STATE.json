@@ -78,6 +78,11 @@
       "t": "2026-12-14T00:28:00Z",
       "decision": "Configured Robolectric tests with @Config(sdk = [35]) while keeping Android compileSdk/targetSdk at 37.",
       "reason": "Robolectric 4.18.1 throws UnsupportedOperationException on SDK 37 when DefaultSdkProvider resolves the default target SDK."
+    },
+    {
+      "t": "2026-12-14T01:32:06Z",
+      "decision": "Keep the existing Colab layout fix and use typed WebView diagnostics and in-place retry.",
+      "reason": "The intermittent header-only behavior cannot be confirmed from screenshots alone; retain the active profile, avoid a disruptive automatic reload, and never log URLs or console payloads."
     }
   ],
   "known_issues": [
@@ -95,8 +100,8 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T01:28:36Z",
-  "last_session_note": "Completed and CI-verified F1 (tunnel fallback, 429 cooldown, stale cleanup, failure card); starting F2.",
+  "last_updated": "2026-12-14T01:32:06Z",
+  "last_session_note": "F2: added privacy-preserving WebView diagnostics and explicit retry; CI verification pending.",
   "fix_round_1": {
     "status": "in_progress",
     "current_item": "F2",
@@ -112,7 +117,7 @@
         "id": "F2",
         "title": "Notebook cell sometimes does not render",
         "status": "in_progress",
-        "notes": ""
+        "notes": "The intermittent live rendering trigger is not confirmed. Earlier notebook/WebView layout fixes remain in place. WebView previously did not surface main-frame failures or record sanitized console/load diagnostics. Added recovery and regression tests."
       },
       {
         "id": "F3",
