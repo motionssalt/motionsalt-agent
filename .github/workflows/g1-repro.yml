@@ -24,5 +24,5 @@ jobs:
           set -o pipefail
           python3 -u scripts/g1_repro.py 2>&1 | tee "$RUNNER_TEMP/g1.log" || status=$?
           status=${status:-0}
-          bash scripts/ci_publish_log.sh "g1-repro-$GITHUB_RUN_ID" "$RUNNER_TEMP/g1.log" || true
+          bash -x scripts/ci_publish_log.sh "g1-repro-$GITHUB_RUN_ID" "$RUNNER_TEMP/g1.log" 2>&1 | tail -20
           exit $status
