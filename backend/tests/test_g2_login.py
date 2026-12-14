@@ -63,3 +63,34 @@ def test_wrong_code_reports_google_rejection_and_stays_signed_out(tmp_path):
 def test_find_url_prefers_osc8_and_rejects_truncated():
     assert login.find_url("\x1b]8;;https://accounts.google.com/o?state=abc\x07Click\x1b]8;;\x07") == "https://accounts.google.com/o?state=abc"
     assert login.find_url("https://accounts.google.com/o?client_id=1&code_challenge=short") is None
+
+
+def test_menu_with_cloud_project_option_picks_google_account(tmp_path):
+    """Colab's menu offers 'Use a Google Cloud project' (seen on the phone); the plain Google sign-in must be chosen."""
+    async def go():
+        e = env(tmp_path); e["FAKE_MENU"] = "cloud-first"
+        s = login.LoginSession(FAKE, e)
+        url = await s.start(timeout=30)
+        assert "state=fakestate" in url
+        assert s.menu and "Cloud project" in s.menu[0]
+        await s.cancel()
+    run(go())
+
+def test_menu_parsing_and_keys():
+    items = login.parse_menu("Select login method:\n > 1. Use a Google Cloud project\n2. Continue with Google\n")
+    assert items == {1: "Use a Google Cloud project", 2: "Continue with Google"}
+    assert login.menu_keys(items) == b"\x1b[B\r"
+    assert login.menu_keys({1: "Continue with Google", 2: "Use enterprise SSO"}) == b"\r"
+    assert login.menu_keys({1: "Alpha", 2: "Beta"}) == b"\r"
+
+def test_failure_message_includes_menu_seen(tmp_path, monkeypatch):
+    monkeypatch.setattr(login, "STRATEGIES", (([], True),))
+    async def go():
+        e = env(tmp_path); e["FAKE_MENU"] = "cloud-first"
+        monkeypatch.setattr(login, "menu_keys", lambda items: b"\r")  # wrong choice -> no link
+        monkeypatch.setattr(login, "ROUTE_SECONDS", 6)
+        s = login.LoginSession(FAKE, e)
+        with pytest.raises(RuntimeError) as ex:
+            await s.start(timeout=10)
+        assert "[menu: 1. Use a Google Cloud project" in str(ex.value)
+    run(go())

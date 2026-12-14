@@ -17,10 +17,27 @@ import termios
 URL_RE = re.compile(r"https://accounts\.google\.com/\S+")
 ANSI_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?<>=$ ]*[A-Za-z~]|\x1b[()][A-Za-z0-9]|\x1b[=>M78]")
 OSC8_RE = re.compile(r"\x1b\]8;[^;\x07\x1b]*;(https://[^\x07\x1b]+)(?:\x07|\x1b\\)")
+ROUTE_SECONDS = 20
 COLS = 4000  # wide enough that the URL is never hard-wrapped
 
 # Strategies, in order. Each is (argv, needs_menu_enter).
 STRATEGIES = (([], True), (["login", "--no-browser"], False))
+
+
+MENU_ITEM_RE = re.compile(r"^[ \t]*(?:[>\u276f\u203a][ \t]*)?(\d+)\.[ \t]+(\S.*?)[ \t]*$", re.M)
+_NOT_GOOGLE_SIGNIN = re.compile(r"cloud project|enterprise|sso|workforce|vertex|api key", re.I)
+
+
+def parse_menu(text: str) -> dict:
+    """{number: label} of a numbered menu in the cleaned terminal text (later redraws win)."""
+    return {int(n): label for n, label in MENU_ITEM_RE.findall(text)}
+
+
+def menu_keys(items: dict) -> bytes:
+    """Keystrokes that pick the plain Google account sign-in; the highlighted item at start is the first one."""
+    order = sorted(items)
+    target = next((n for n in order if re.search("google", items[n], re.I) and not _NOT_GOOGLE_SIGNIN.search(items[n])), order[0])
+    return b"\x1b[B" * order.index(target) + b"\r"
 
 
 def clean(raw: str) -> str:
@@ -50,6 +67,7 @@ class LoginSession:
         self.done = asyncio.Event()
         self.ok = False
         self.attempts = []
+        self.menu = []
         self._code = ""
         self._timeout = None
 
@@ -131,7 +149,8 @@ class LoginSession:
             self._spawn(argv)
             label = "agy " + " ".join(argv)
             sent_enter = False
-            while loop.time() < deadline:
+            route_end = min(deadline, loop.time() + ROUTE_SECONDS)
+            while loop.time() < route_end:
                 data = await self._read_some()
                 text = clean(self.raw)
                 url = find_url(self.raw)
@@ -140,15 +159,20 @@ class LoginSession:
                     self.output = self._tail()
                     self._timeout = asyncio.create_task(self._expire(600))
                     return url
-                if needs_menu and not sent_enter and "Continue with Google" in text:
-                    os.write(self.fd, b"\r")  # first option is already selected
+                items = parse_menu(text) if needs_menu and not sent_enter else {}
+                if len(items) >= 2 and re.search(r"select|navigate", text, re.I):
+                    await asyncio.sleep(0.4)  # let the menu finish drawing
+                    items = parse_menu(clean(self.raw))
+                    self.menu = [f"{n}. {items[n]}" for n in sorted(items)]
+                    os.write(self.fd, menu_keys(items))
                     sent_enter = True
                 if data is None or not self._alive():
                     break
                 await asyncio.sleep(0.15)
-            self.attempts.append(f"{label}: " + " | ".join(self._tail()[-2:]))
+            menu = f" [menu: {' / '.join(self.menu)}]" if self.menu else ""
+            self.attempts.append(f"{label}{menu}: " + " | ".join(self._tail()[-3:]))
             self._kill()
-        raise RuntimeError("agy did not print a sign-in link. Tried: " + " ; ".join(self.attempts)[-600:])
+        raise RuntimeError("agy did not print a sign-in link. Tried: " + " ; ".join(self.attempts)[-900:])
 
     async def _expire(self, secs):
         await asyncio.sleep(secs)

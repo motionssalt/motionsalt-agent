@@ -266,7 +266,7 @@ class AgentSessionManager:
         if self.login_session:
             await self.login_session.cancel()
         self.login_session = login.LoginSession(self.agy_bin, self.env())
-        url = await self.login_session.start(timeout=30)
+        url = await self.login_session.start(timeout=50)
         return url
 
     async def submit_login(self, code: str) -> dict[str, Any]:

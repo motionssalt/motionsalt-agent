@@ -29,8 +29,14 @@ elif args:
 if not sys.stdin.isatty():
     print("Error: not a terminal"); sys.exit(1)
 if not direct:
-    print("Welcome to the Antigravity CLI. You are currently not signed in.\r\n Select login method:\r\n > 1. Continue with Google\r\n2. Use enterprise SSO\r\n↑/↓ Navigate · enter Select", flush=True)
-    sys.stdin.readline()
+    if os.environ.get("FAKE_MENU") == "cloud-first":
+        items = ["Use a Google Cloud project", "Sign in with Google"]
+    else:
+        items = ["Continue with Google", "Use a Google Cloud project"]
+    print("Welcome to the Antigravity CLI. You are currently not signed in.\r\n Select login method:\r\n > 1. %s\r\n2. %s\r\n↑/↓ Navigate · enter Select" % tuple(items), flush=True)
+    line = sys.stdin.readline()
+    if os.environ.get("FAKE_MENU") == "cloud-first" and "\x1b[B" not in line:
+        print("Project ID prompt: Enter your Google Cloud project", flush=True); time.sleep(30); sys.exit(1)
 url = ("https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=fake.apps.googleusercontent.com"
        "&code_challenge=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback"
        "&response_type=code&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fflexible-api&state=fakestate123456789")
