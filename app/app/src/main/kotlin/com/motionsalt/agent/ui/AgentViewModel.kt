@@ -113,6 +113,7 @@ data class AgentUiState(
     val termSettingsUpdatedAtMs: Long = 0L,
     val chatsUpdatedAtMs: Long = 0L,
     val modelsUpdatedAtMs: Long = 0L,
+    val runWithoutAsking: Boolean = true,
 )
 
 class AgentViewModel(app: Application) : AndroidViewModel(app) {
@@ -132,6 +133,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             dataRepo = prefs.dataRepo,
             selectedModelId = prefs.selectedModelId.orEmpty(),
             pendingDraft = prefs.chatDraft,
+            runWithoutAsking = prefs.runWithoutAsking,
         ),
     )
     val ui: StateFlow<AgentUiState> = _ui.asStateFlow()
@@ -297,6 +299,15 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(themeChoice = choice) }
     }
 
+    fun setRunWithoutAsking(enabled: Boolean) {
+        prefs.runWithoutAsking = enabled
+        _ui.update { it.copy(runWithoutAsking = enabled) }
+        val client = api ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { client.updateTerminalConfig(runWithoutAsking = enabled) }
+        }
+    }
+
     fun savePatAndRepo(rawPat: String, rawRepo: String) {
         val cleanRepo = rawRepo.trim().ifEmpty { DEFAULT_DATA_REPO }
         if (cleanRepo.equals("motionssalt/motionsalt-agent", ignoreCase = true)) {
@@ -441,7 +452,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 val agyVer = h.optString("agy_version", "unknown")
                 transferManager.setClient(client)
                 _ui.update { it.copy(phase = ConnectionPhase.RestoringAuth, statusText = "Restoring account login & workspace...") }
-                val termSess = client.openTerminalSession(pat, acctId, _ui.value.dataRepo)
+                val termSess = client.openTerminalSession(pat, acctId, _ui.value.dataRepo, runWithoutAsking = _ui.value.runWithoutAsking)
                 note("term/session ok: creds=${termSess.hasCredentials} restored=${termSess.restored}")
                 api = client
                 val now = System.currentTimeMillis()

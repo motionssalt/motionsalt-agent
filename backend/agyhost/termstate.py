@@ -74,13 +74,17 @@ class TerminalPersistence:
                 tmp.unlink(missing_ok=True)
         return out
 
+    async def set_run_without_asking(self, enabled: bool) -> dict:
+        async with self._l():
+            self.run_without_asking = bool(enabled)
+            return await asyncio.to_thread(agentcfg.merge_agy_settings, self.home, self.run_without_asking)
+
     async def restore(self) -> dict[str, int]:
         async with self._l():
             self.workdir.mkdir(parents=True, exist_ok=True)
             self.restored = await asyncio.to_thread(self._restore_sync)
-            # restored settings.json may carry an old value: re-apply auto-run (merged, other keys kept)
-            if any(self.restored.values()):
-                await asyncio.to_thread(agentcfg.merge_agy_settings, self.home, self.run_without_asking)
+            # Always merge auto-run after restore (even on first boot, or when restored settings.json had another value)
+            await asyncio.to_thread(agentcfg.merge_agy_settings, self.home, self.run_without_asking)
             for part in PARTS:
                 self.last_fp[part] = await asyncio.to_thread(self.fingerprint, part)
             self.log(f"terminal state restored: {self.restored}", "INFO")
@@ -144,7 +148,8 @@ class TerminalPersistence:
 
 
 async def open_terminal_session(manager, pat: str, account_id: str, data_repo: str, workdir: str,
-                                log=lambda m, lvl="INFO": None, interval: float = 45.0) -> dict[str, Any]:
+                                log=lambda m, lvl="INFO": None, interval: float = 45.0,
+                                run_without_asking: bool = True) -> dict[str, Any]:
     """Validate the data repo (private only), restore this account's state and start periodic saving."""
     if not pat or not pat.strip():
         raise ValueError("GitHub PAT is required.")
@@ -158,7 +163,8 @@ async def open_terminal_session(manager, pat: str, account_id: str, data_repo: s
     old = getattr(manager, "term_state", None)
     if old:
         await old.stop(final_save=False)
-    st = TerminalPersistence(ds, manager.home_dir, workdir, log=log, interval=interval)
+    st = TerminalPersistence(ds, manager.home_dir, workdir, log=log, interval=interval,
+                             run_without_asking=run_without_asking)
     manager.pat, manager.account_id, manager.data_repo = pat.strip(), account_id.strip(), data_repo.strip()
     manager.release_store, manager.data_store = rs, ds
     manager.term_state = st

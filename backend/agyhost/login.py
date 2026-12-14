@@ -76,8 +76,10 @@ class LoginSession:
 
     # ---- process plumbing -------------------------------------------------
     def _spawn(self, argv):
+        from .agentcfg import scrub_env
         env = dict(os.environ)
         env.update(self.env)
+        env = scrub_env(env)
         env.update({"TERM": "xterm-256color", "COLUMNS": str(COLS), "LINES": "50", "NO_COLOR": "1"})
         pid, fd = pty.fork()
         if pid == 0:
@@ -297,8 +299,10 @@ def creds_present(env=None) -> bool:
 
 
 async def _run(agy, env, *args, timeout=30):
+    from .agentcfg import scrub_env
     e = dict(os.environ)
     e.update(env or {})
+    e = scrub_env(e)
     p = await asyncio.create_subprocess_exec(agy, *args, stdout=asyncio.subprocess.PIPE,
                                              stderr=asyncio.subprocess.STDOUT, env=e, stdin=asyncio.subprocess.DEVNULL)
     try:

@@ -49,12 +49,16 @@ def merge_agy_settings(home: str | Path, run_without_asking: bool = True) -> dic
 
 
 def agy_argv(agy_bin: str, run_without_asking: bool = True, help_text: str = "") -> list[str]:
-    """Interactive agy command. The skip flag is added only if this agy build lists it in --help
+    """Interactive agy command. Flags are added only if this agy build lists them in --help
     (an unknown flag would stop agy from starting); the settings file is the primary mechanism and
-    covers file edits as well as commands."""
+    --mode accept-edits ensures file edits are auto-accepted as well as commands."""
     argv = [agy_bin]
-    if run_without_asking and AGY_SKIP_FLAG in (help_text or ""):
-        argv.append(AGY_SKIP_FLAG)
+    ht = help_text or ""
+    if run_without_asking:
+        if AGY_SKIP_FLAG in ht:
+            argv.append(AGY_SKIP_FLAG)
+        if "--mode" in ht and "accept-edits" in ht:
+            argv.extend(["--mode", "accept-edits"])
     return argv
 
 

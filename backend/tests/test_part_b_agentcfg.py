@@ -70,3 +70,25 @@ def test_opencode_config_allows_all_and_has_no_key_value(tmp_path):
     assert c["permission"] == "allow"
     assert c["provider"]["freellm"]["options"]["baseURL"] == "http://127.0.0.1:3001/v1"
     assert c["provider"]["freellm"]["options"]["apiKey"] == "{env:FREELLM_UNIFIED_KEY}"
+
+
+def test_argv_adds_accept_edits_mode_when_supported():
+    help_txt = "  --dangerously-skip-permissions  auto\n  --mode  Set mode (accept-edits, auto, plan)"
+    assert agentcfg.agy_argv("agy", True, help_txt) == [
+        "agy", "--dangerously-skip-permissions", "--mode", "accept-edits"
+    ]
+    assert agentcfg.agy_argv("agy", False, help_txt) == ["agy"]
+
+
+def test_fresh_restore_with_empty_repo_still_applies_autorun(tmp_path):
+    async def go():
+        rs = FakeGitHubStore()
+        home_b, work_b = tmp_path / "B" / "h", tmp_path / "B" / "w"
+        pb = TerminalPersistence(DataStore(rs, "acct"), home_b, work_b, run_without_asking=True)
+        await pb.restore()
+        s = json.loads((home_b / agentcfg.AGY_SETTINGS_REL).read_text())
+        assert s["toolPermission"] == "always-proceed"
+        await pb.set_run_without_asking(False)
+        s2 = json.loads((home_b / agentcfg.AGY_SETTINGS_REL).read_text())
+        assert "toolPermission" not in s2
+    asyncio.run(go())

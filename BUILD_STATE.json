@@ -335,8 +335,8 @@
       {
         "id": "B1",
         "title": "agy auto-run (commands + file edits) via supported persistent settings merged on restore + Settings toggle on by default",
-        "status": "in_progress",
-        "notes": "agentcfg.merge_agy_settings applied after restore and at launch; --dangerously-skip-permissions only if listed by agy --help; pytest proves setting applied after restore. Settings toggle UI pending."
+        "status": "done",
+        "notes": "agentcfg.merge_agy_settings + --dangerously-skip-permissions + --mode accept-edits (verified against wallentx agy.va39 --help in spike 49282365528); Settings 'Run commands without asking' toggle ON by default wired to /api/v1/term/session and /api/v1/term/config; PartBSettingsUiTest + pytest pass."
       },
       {
         "id": "B2",
@@ -380,6 +380,11 @@
         "t": "2026-12-14T11:46:40Z",
         "decision": "Auto-run = settings.json toolPermission=always-proceed (merged) plus --dangerously-skip-permissions when --help lists it; no invented edit-mode key.",
         "reason": "Only documented flags/keys used; the skip flag covers file edits and commands."
+      },
+      {
+        "t": "2026-12-14T12:10:00Z",
+        "decision": "Pass --mode accept-edits alongside --dangerously-skip-permissions when agy --help lists --mode and accept-edits.",
+        "reason": "Spike 49282365528 confirmed wallentx agy.va39 --help supports --mode (accept-edits, auto, plan) and --dangerously-skip-permissions, ensuring both file edits and commands auto-accept without prompting."
       }
     ],
     "known_issues": []

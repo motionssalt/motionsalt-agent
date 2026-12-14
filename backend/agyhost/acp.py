@@ -28,8 +28,10 @@ class AcpClient:
         self._tasks = []
 
     async def start(self):
+        from .agentcfg import scrub_env
         env = dict(os.environ)
         env.update(self.env or {})
+        env = scrub_env(env)
         self.proc = await asyncio.create_subprocess_exec(
             *self.argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE, env=env, cwd=self.cwd, limit=64 * 1024 * 1024)

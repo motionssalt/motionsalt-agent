@@ -22,6 +22,11 @@ class SessionInitReq(BaseModel):
     github_pat: str
     account_id: str
     data_repo: str = "motionssalt/motionsalt-agent-data"
+    run_without_asking: bool = True
+
+
+class TermConfigReq(BaseModel):
+    run_without_asking: Optional[bool] = None
 
 
 class LoginSubmitReq(BaseModel):
@@ -296,7 +301,7 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
         log.add_secret(req.github_pat.strip())
         try:
             return await open_terminal_session(manager, req.github_pat, req.account_id, req.data_repo, tm.cwd,
-                                               log=log.note)
+                                               log=log.note, run_without_asking=req.run_without_asking)
         except PublicRepoRefused as e:
             raise HTTPException(status_code=400, detail=str(e))
         except GitHubError as e:
@@ -305,6 +310,20 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
         except Exception as e:  # noqa: BLE001
             log.note(f"term/session failed: {type(e).__name__}: {e}", "ERROR")
             raise HTTPException(status_code=400, detail=log.redact(str(e)))
+
+    @app.post("/api/v1/term/config")
+    async def term_config(req: TermConfigReq):
+        _need_term()
+        from . import agentcfg
+        st = getattr(manager, "term_state", None)
+        run_free = bool(req.run_without_asking) if req.run_without_asking is not None else (
+            st.run_without_asking if st else True
+        )
+        if st is not None:
+            merged = await st.set_run_without_asking(run_free)
+        else:
+            merged = await asyncio.to_thread(agentcfg.merge_agy_settings, manager.home_dir, run_free)
+        return {"ok": True, "run_without_asking": run_free, "toolPermission": merged.get("toolPermission")}
 
     @app.get("/api/v1/term/persist")
     async def term_persist_status():

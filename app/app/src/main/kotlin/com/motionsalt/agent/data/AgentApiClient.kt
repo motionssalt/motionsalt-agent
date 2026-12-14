@@ -301,15 +301,27 @@ class AgentApiClient(
 
     // ---- Terminal Mode API ---------------------------------------------------------------
 
-    fun openTerminalSession(pat: String, accountId: String, dataRepo: String): TerminalSessionResult {
+    fun openTerminalSession(
+        pat: String,
+        accountId: String,
+        dataRepo: String,
+        runWithoutAsking: Boolean = true,
+    ): TerminalSessionResult {
         val body = JSONObject()
             .put("github_pat", pat)
             .put("account_id", accountId)
             .put("data_repo", dataRepo)
+            .put("run_without_asking", runWithoutAsking)
             .toString()
             .toRequestBody(jsonMedia)
         val res = execJson(reqBuilder("/api/v1/term/session").post(body).build())
         return parseTerminalSession(res)
+    }
+
+    fun updateTerminalConfig(runWithoutAsking: Boolean? = null): JSONObject {
+        val obj = JSONObject()
+        if (runWithoutAsking != null) obj.put("run_without_asking", runWithoutAsking)
+        return execJson(reqBuilder("/api/v1/term/config").post(obj.toString().toRequestBody(jsonMedia)).build())
     }
 
     fun termPersistStatus(): TerminalSessionResult {

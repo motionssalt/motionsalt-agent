@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -333,11 +334,34 @@ fun HomeScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     ui: AgentUiState,
     vm: AgentViewModel,
+) {
+    SettingsScreenContent(
+        ui = ui,
+        onBack = { onBack() },
+        onSavePatAndRepo = { pat, repo -> vm.savePatAndRepo(pat, repo) },
+        onClearPat = { onClearPat() },
+        onSetTheme = { vm.setTheme(it) },
+        onSetRunWithoutAsking = { vm.setRunWithoutAsking(it) },
+        onSaveTerminalStateNow = { onSaveTerminalStateNow() },
+        onRefreshTerminalPersistence = { onRefreshTerminalPersistence() },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreenContent(
+    ui: AgentUiState,
+    onBack: () -> Unit,
+    onSavePatAndRepo: (String, String) -> Unit,
+    onClearPat: () -> Unit,
+    onSetTheme: (ThemeChoice) -> Unit,
+    onSetRunWithoutAsking: (Boolean) -> Unit,
+    onSaveTerminalStateNow: () -> Unit,
+    onRefreshTerminalPersistence: () -> Unit,
 ) {
     val ctx = LocalContext.current
     var patInput by remember { mutableStateOf("") }
@@ -390,7 +414,7 @@ fun SettingsScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
-                        vm.savePatAndRepo(patInput, repoInput)
+                        onSavePatAndRepo(patInput, repoInput)
                         patInput = ""
                     },
                     enabled = !ui.repoTesting,
@@ -413,13 +437,35 @@ fun SettingsScreen(
 
             HorizontalDivider()
 
+            Text("Agent Auto-Run", style = MaterialTheme.typography.titleMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Run commands without asking", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Auto-approve commands and file edits in Antigravity and OpenCode. Restored settings keep this setting.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = ui.runWithoutAsking,
+                    onCheckedChange = onSetRunWithoutAsking,
+                )
+            }
+
+            HorizontalDivider()
+
             Text("Appearance", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeChoice.entries.forEach { choice ->
                     if (choice == ui.themeChoice) {
-                        Button(onClick = { vm.setTheme(choice) }) { Text(choice.label) }
+                        Button(onClick = { onSetTheme(choice) }) { Text(choice.label) }
                     } else {
-                        OutlinedButton(onClick = { vm.setTheme(choice) }) { Text(choice.label) }
+                        OutlinedButton(onClick = { onSetTheme(choice) }) { Text(choice.label) }
                     }
                 }
             }

@@ -52,4 +52,7 @@ class AppPrefs(ctx: Context) {
     var chatDraft: String
         get() = sp.getString("chat_draft", "") ?: ""
         set(v) { sp.edit().putString("chat_draft", v).apply() }
+    var runWithoutAsking: Boolean
+        get() = sp.getBoolean("run_without_asking", true)
+        set(v) { sp.edit().putBoolean("run_without_asking", v).apply() }
 }

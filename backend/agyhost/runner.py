@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
-from . import events, login, snap
+from . import agentcfg, events, login, snap
 from .acp import AcpClient, AcpError
 from .github_store import GitHubError, PublicRepoRefused, ReleaseStore
 from .store import DataStore
@@ -272,7 +272,7 @@ class AgentSessionManager:
         self.term_state = None      # TerminalPersistence, set by /api/v1/term/session
 
     def env(self) -> dict[str, str]:
-        return agy_env(str(self.home_dir))
+        return agentcfg.scrub_env({**os.environ, **agy_env(str(self.home_dir))})
 
     def subscribe(self) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue(maxsize=500)
@@ -327,7 +327,7 @@ class AgentSessionManager:
                 restored_auth = True
             finally:
                 tmp_tgz.unlink(missing_ok=True)
-
+        await asyncio.to_thread(agentcfg.merge_agy_settings, self.home_dir, True)
         self._last_auth_fp = snap.auth_fingerprint(self.home_dir)
         signed_in, status_msg = await login.status(self.agy_bin, self.env())
         models = await self.list_models(refresh=True) if signed_in else []
