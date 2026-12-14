@@ -1,9 +1,9 @@
 {
   "project": "motionsalt-agent",
   "repo": "motionssalt/motionsalt-agent",
-  "goal": "Native Android chat front end to Antigravity CLI (agy) running in Google Colab",
-  "status": "in_progress",
-  "current_phase": "terminal_mode",
+  "goal": "Native Android terminal and mobile UI front end for Antigravity CLI (agy) running locally in Termux via wallentx/antigravity-cli-termux (with legacy Colab fallback)",
+  "status": "completed",
+  "current_phase": "termux_migration",
   "queue": [
     {
       "id": "1",
@@ -101,8 +101,8 @@
     "Background keep-alive under Android Doze / screen-off behavior depends on device OEM battery policy and must be tested on a physical phone."
   ],
   "deployment": {
-    "release_tag": "app-v1.0.13",
-    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.13",
+    "release_tag": "app-v1.0.24",
+    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.24",
     "secrets_expected": [
       "KEYSTORE_B64",
       "KEYSTORE_PASSWORD",
@@ -110,8 +110,8 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T08:40:00Z",
-  "last_session_note": "T1 and T2 verified green on GitHub Actions (runs 49243764652, 49243764639, 49243764707). Moving to T3.",
+  "last_updated": "2026-12-14T10:06:00Z",
+  "last_session_note": "Completed Termux migration (M1-M5) switching to wallentx/antigravity-cli-termux (dev). Backend Tests (67 passed, run 49260976951) and G1 Repro (49260977129) green on 9cdebc3; Android CI & Release (49258393398 on 74e2908) published app-v1.0.24.",
   "fix_round_1": {
     "status": "completed",
     "current_item": null,
@@ -287,32 +287,37 @@
   "termux_migration": {
     "target_cli": "wallentx/antigravity-cli-termux (dev)",
     "doc": "docs/MIGRATION_TERMUX.md",
-    "status": "in_progress",
+    "status": "completed",
     "tasks": [
       {
         "id": "M1",
         "title": "Document Termux migration plan and technical findings",
-        "status": "done"
+        "status": "done",
+        "notes": "Documented full migration architecture and findings in docs/MIGRATION_TERMUX.md (commit 283bd64)."
       },
       {
         "id": "M2",
         "title": "Backend Termux runtime, pure-Starlette fallback, localhost server, and scripts/termux_start.sh",
-        "status": "in_progress"
+        "status": "done",
+        "notes": "Added Termux detection, wallentx/antigravity-cli-termux (dev) installer with AGY_INSTALL_SKIP_LAUNCH=1, $PREFIX/bin/agy & $PREFIX/bin/tmux resolution, pure-Starlette ASGI fallback (backend/agyhost/starlette_app.py), daemonized loopback server (backend/agyhost/local_host.py), and Termux bootstrap/launcher (scripts/termux_start.sh)."
       },
       {
         "id": "M3",
         "title": "Android Termux RUN_COMMAND bridge, loopback network security config, and Termux-first Home/Settings UI",
-        "status": "pending"
+        "status": "done",
+        "notes": "Added TermuxCommandProtocol, loopback cleartext-only network_security_config.xml, com.termux.permission.RUN_COMMAND handling + TermuxHostBridge + TermuxResultReceiver, optional-PAT loopback connect in AgentViewModel, and Termux-first Home/Settings UI."
       },
       {
         "id": "M4",
         "title": "Backend + Android unit tests and CI verification",
-        "status": "pending"
+        "status": "done",
+        "notes": "Verified Backend Tests (67 passed in CI run 49260976951 incl. backend/tests/test_termux_migration.py), G1 Repro (run 49260977129), G2 Sign-in (run 49257429860), and Android CI tests (JS link/layout tests + Gradle :core:test, :colabhost:testDebugUnitTest, :app:testDebugUnitTest incl. TermuxCommandProtocolTest & TermuxHostBridgeTest in run 49258393398)."
       },
       {
         "id": "M5",
         "title": "Signed APK release and README/BUILD_STATE/FINDINGS sync",
-        "status": "pending"
+        "status": "done",
+        "notes": "Published signed release app-v1.0.24 (versionCode 24, run 49258393398) and synced README.md, BUILD_STATE.json, and docs/FINDINGS.md."
       }
     ],
     "decisions": [
@@ -331,6 +336,23 @@
         "decision": "Keep Remote Google Colab available as a collapsed legacy option while switching HomeScreen, docs, and defaults to Termux Local Mode.",
         "reason": "Completes the switch to wallentx/antigravity-cli-termux cleanly without breaking existing Colab persistence or regression coverage."
       }
+    ],
+    "release": {
+      "tag": "app-v1.0.24",
+      "version_code": 24,
+      "version_name": "1.0.24",
+      "url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.24",
+      "android_ci_run": 49258393398,
+      "android_commit": "74e2908",
+      "backend_ci_run": 49260976951,
+      "g1_ci_run": 49260977129,
+      "backend_commit": "9cdebc3"
+    },
+    "requires_device_verification": [
+      "Install app-v1.0.24 and Termux (F-Droid/GitHub) on an aarch64 Android phone and run the one-time setup command (`pkg update -y && pkg install -y curl && curl -fsSL https://raw.githubusercontent.com/motionssalt/motionsalt-agent/main/scripts/termux_start.sh | bash`) inside Termux.",
+      "Verify interactive wallentx/antigravity-cli-termux (`agy`) sign-in and TUI rendering inside Terminal Mode via the loopback `127.0.0.1` connection.",
+      "Grant Termux RUN_COMMAND permission when prompted and confirm 1-tap `Start in Termux`, `Update Termux host`, and `Stop local host` on HomeScreen.",
+      "Optionally configure a scoped GitHub PAT in Settings and confirm `/api/v1/term/session` backup/restore against the private data repository."
     ]
   }
 }

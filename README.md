@@ -1,67 +1,77 @@
 # MOTIONSALT Agent
 
-A native Android chat front end (Kotlin + Jetpack Compose) for Google's official Antigravity CLI (`agy`) running inside Google Colab, with private persistence of logins, chat history, attachments, and workspace files in a separate **private** GitHub repository (`motionssalt/motionsalt-agent-data`).
+A native Android terminal and mobile UI front end (Kotlin + Jetpack Compose) for Antigravity CLI (`agy`) running locally on-device inside **Termux (`com.termux`)** via [`wallentx/antigravity-cli-termux`](https://github.com/wallentx/antigravity-cli-termux) (`dev` branch), with optional encrypted cloud persistence in a **private** GitHub repository (`motionssalt/motionsalt-agent-data`) and a collapsed legacy Google Colab fallback.
 
 ---
 
-## 1. Install the Android App
+## 1. Install MOTIONSALT Agent & Termux
 
-1. Open [GitHub Releases](https://github.com/motionssalt/motionsalt-agent/releases) and download an APK from the latest release:
+1. **MOTIONSALT Agent APK**: Open [GitHub Releases](https://github.com/motionssalt/motionsalt-agent/releases) and download an APK from the latest release:
    - **`MOTIONSALT-Agent-*-arm64-v8a.apk`** — recommended for most modern Android phones (smaller download).
    - **`MOTIONSALT-Agent-*-universal.apk`** — works on all supported CPU architectures (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
-2. Requires **Android 8.0 (API 26)** or newer.
-3. Open the downloaded `.apk` on your phone and allow installation from your browser/files app if prompted.
+   - Requires **Android 8.0 (API 26)** or newer.
+2. **Termux (`com.termux`)**: Install Termux from **F-Droid** or **Termux GitHub Releases** (do not use the legacy Google Play build).
+   - On `aarch64` Android phones, [`wallentx/antigravity-cli-termux`](https://github.com/wallentx/antigravity-cli-termux) provides the Termux `glibc` wrapper for `agy` (`$PREFIX/bin/agy`).
 
 ---
 
-## 2. Create a Fine-Grained GitHub Personal Access Token (PAT)
+## 2. One-Time Termux Setup & Running Locally (`127.0.0.1`)
 
-MOTIONSALT Agent **never** stores logins, chats, or workspace files in this public code repository. It enforces that your target data repository (`motionssalt/motionsalt-agent-data` by default) is **private**, and refuses to write if the repo is public.
+1. Open **Termux** once and run the bootstrap command (also shown with a **Copy setup** button on the app Home screen):
 
-Create a dedicated fine-grained PAT restricted **only** to your private data repository:
+   ```bash
+   pkg update -y && pkg install -y curl && curl -fsSL https://raw.githubusercontent.com/motionssalt/motionsalt-agent/main/scripts/termux_start.sh | bash
+   ```
 
-1. On GitHub, go to **Settings -> Developer settings -> Personal access tokens -> Fine-grained tokens -> Generate new token**.
-2. Set a token name (for example `motionsalt-agent-phone`) and expiration.
-3. Under **Repository access**, select **Only select repositories** and choose **`motionssalt/motionsalt-agent-data`** (or your own private data repo).
-4. Under **Repository permissions -> Contents**, choose **Read and write** (leave all other permissions off).
-5. Generate the token and copy it.
-6. In the Android app, open **Settings -> Private Data Repository & GitHub PAT**, paste the PAT, verify the repo slug (`motionssalt/motionsalt-agent-data`), and tap **Save & Verify**.
-   - Your PAT is encrypted on-device using **Android Keystore** (`Encrypted` storage) and is sent only to your own Colab session over the encrypted session tunnel.
+   What `scripts/termux_start.sh` does:
+   - Installs required Termux packages (`curl`, `tar`, `python`, `tmux`, `ca-certificates`, `resolv-conf`, `glibc-repo` + `glibc`, plus `qemu-user-aarch64` automatically if your CPU lacks `atomics`).
+   - Runs `curl -fsSL https://raw.githubusercontent.com/wallentx/antigravity-cli-termux/dev/install.sh | bash` (with `AGY_INSTALL_SKIP_LAUNCH=1`) to install `$PREFIX/bin/agy`.
+   - Sets `allow-external-apps = true` in `~/.termux/termux.properties` so 1-tap launches from MOTIONSALT Agent work.
+   - Creates a clean Python virtualenv (`~/.local/share/motionsalt-agent/venv`) with pure-Python ASGI dependencies (`starlette`, `uvicorn`, `h11`, `wsproto`, `requests`, `python-multipart` — no Rust/Clang compilation needed).
+   - Starts `python -m agyhost.local_host --daemon` bound strictly to `127.0.0.1` with a random per-session Bearer token and opens `motionsalt-agent://connect?code=...` into the app.
 
----
+2. **One-tap launch thereafter**: On the app **Home** screen, read and acknowledge the Terms notice, grant the Termux `RUN_COMMAND` permission when prompted, and tap **Start in Termux**.
+   - Tapping **Update Termux host** runs `scripts/termux_start.sh --update --no-open` to refresh both `wallentx/antigravity-cli-termux` and `agyhost`.
+   - Tapping **Stop local host** cleanly shuts down the background `127.0.0.1` host.
 
-## 3. First Sign-In & Starting a Session
-
-1. **Read the Terms notice** on the Home screen and tap **Acknowledge**.
-2. **Add a Google account**:
-   - Tap **Add account**, enter a label (e.g. `Victor Main`), and sign in with Google in the isolated embedded browser.
-   - Each Google account you add gets its own isolated WebView profile (`Profile` on Android 12+/WebKit multi-profile), so sessions never bleed into each other.
-3. **Launch Colab**:
-   - Tap your account card to open [`notebooks/MotionSalt_Agent_App.ipynb`](notebooks/MotionSalt_Agent_App.ipynb) inside the embedded browser.
-   - Tap the play button on the Colab cell. Wait ~30 seconds for `agy` and the secure tunnel to start.
-   - If the browser shows a page-load error, tap **Retry**. If the notebook reports a tunnel error instead, its card lists the attempted providers and failure reasons.
-   - When the **Connected** pairing card appears (`MSA1.` code), the app connects automatically (or tap **Continue to App**, or paste the `MSA1.` code manually in **Connect with MSA1 code**).
-4. **One-time Antigravity sign-in**:
-   - On first use for an account, the chat screen shows **Sign in to Antigravity**.
-   - Tap **Open Google sign-in** (opens Custom Tabs), complete Google OAuth, copy the authorization code or full callback URL shown at the end, paste it into the field in the app, and tap **Complete sign-in**.
-   - Your Antigravity credentials are immediately archived (`auth.tgz`) to your private data repo under `a.<account>.auth` and automatically restored whenever you start a fresh Colab runtime later.
+3. **First-time Antigravity sign-in**:
+   - Once Terminal Mode opens, `agy` starts interactively inside `tmux` / PTY.
+   - Follow the on-screen Google sign-in prompt: tap the detected sign-in URL banner (opens Custom Tabs / Chrome), complete Google OAuth, copy the authorization code or callback URL, and tap **Paste** in the terminal toolbar.
 
 ---
 
-## 4. Daily Use
+## 3. Optional Private Cloud Backup & Restore (GitHub PAT)
 
-- **Chat & Streaming**: Send prompts and watch live streaming responses, collapsible **Reasoning** thoughts, **Plan** progress lists, **Execute** command cards (exit code, stdout/stderr, cwd), **Edit** diff cards (`+`/`-` lines), and interactive **Permission** approval buttons (`Allow` / `Deny`).
-- **Models**: Switch models from the top bar dropdown (fetched directly from your live `agy` session).
-- **Attachments**: Tap the paperclip icon to attach files from your phone; they are uploaded to the chat workspace (`.attachments/`) and included in your prompt.
-- **Stop**: Tap the **Stop** button during a running turn to cancel the active Antigravity turn.
-- **Workspace Files & Export**: Tap the folder icon to browse files created or edited in the Colab workspace and save any file to your phone using Android's system file picker (Storage Access Framework).
-- **History & Runtime Restarts**: Chats, Antigravity conversation state, attachments, and workspace files are saved continuously to your private data repo. When a Colab runtime restarts, opening an existing chat restores both your workspace files and Antigravity session state.
-- **Delete Account**: Deleting an account in Home clears its local isolated WebView profile and removes all `a.<account>.*` releases for that account from your private data repo.
+Running locally in Termux works **without** a GitHub token. If you want encrypted cloud backup and cross-device/reinstall restore of your Antigravity auth tokens, `~/.gemini` conversation history, and working files:
+
+1. Create a fine-grained PAT on GitHub (**Settings -> Developer settings -> Personal access tokens -> Fine-grained tokens**):
+   - Under **Repository access**, select **Only select repositories** and choose your **private** data repo (`motionssalt/motionsalt-agent-data` by default; public repos are refused).
+   - Under **Repository permissions -> Contents**, choose **Read and write** (leave all other permissions off).
+2. In MOTIONSALT Agent, open **Settings -> Private Data Repository & GitHub PAT**, enter the repo slug and PAT, and tap **Save & Verify**.
+   - Your PAT is stored encrypted via **Android Keystore** and only sent over `127.0.0.1` (or your Legacy Colab session) when syncing releases (`a.<account>.term`).
 
 ---
 
-## 5. Limits, Battery Keep-Alive & Risks
+## 4. Daily Use (Terminal Mode)
 
-- **Background Keep-Alive**: A foreground notification service holds the embedded Colab browser tab open while you chat. For reliable sessions with the screen off, open **Settings -> Open app battery settings** and set battery usage to **Unrestricted**.
-- **Google Colab Limits**: Colab free-tier runtimes may still disconnect or reclaim idle sessions after prolonged inactivity, and the app does not use keep-alive evasion tricks. If Colab disconnects, you receive a notification alert and can tap **Reconnect** on Home/Chat. Colab Pro / Pro+ supports longer background execution.
-- **Antigravity Terms Risk**: This app executes Google's official unmodified `agy` binary via ACP (`agy acp`), never calls Google APIs directly with extracted tokens, and never rotates accounts. Even so, driving `agy` from a third-party app sits in a grey area of the Antigravity Terms and consumer accounts may face rate limits or Antigravity-specific suspension. **Do not rotate accounts to bypass limits.**
+- **Interactive TUI**: Full-screen `xterm.js` terminal with WebSocket byte-sequence resume (`since=`) over `tmux`, extra keys (`Esc`, `Tab`, `S-Tab`, sticky `Ctrl`/`Alt`, arrow keys), touch swipe scrollback, adjustable font size, **Copy**, and **Paste**.
+- **Attach**: Upload a file from Android via the system file picker (`POST /api/v1/term/upload?type=true`), saved into `uploads/` with its shell-quoted path typed directly into the terminal.
+- **Files**: Browse your Termux working folder (`~/motionsalt-work` by default) and download any file or zipped directory via Storage Access Framework.
+- **Settings**: Inspect persistence sync status or tap **Save state now** when a private GitHub PAT is configured.
+
+---
+
+## 5. Remote Google Colab (Legacy Fallback)
+
+If you prefer running upstream `agy` on Google Colab instead of locally in Termux, expand **Remote Google Colab (Legacy)** on the **Home** screen:
+
+1. Configure your fine-grained GitHub PAT in **Settings** (required for Colab session persistence).
+2. Add an account (isolated per-account Android WebKit profile) and open [`notebooks/MotionSalt_Agent_App.ipynb`](notebooks/MotionSalt_Agent_App.ipynb) in the embedded browser.
+3. Run the notebook cell to pair via `MSA1.` code.
+
+---
+
+## 6. Limits, Battery Keep-Alive & Risks
+
+- **Battery Optimization**: Enable **Unrestricted** battery usage for **both MOTIONSALT Agent and Termux** (**Settings -> Open app battery settings**) so Android Doze does not suspend your local `agyhost` daemon or foreground notification with the screen off.
+- **Antigravity Terms & Unofficial Termux Wrapper**: Local Termux mode runs [`wallentx/antigravity-cli-termux`](https://github.com/wallentx/antigravity-cli-termux) (`dev` branch) inside `com.termux`, which is an unofficial Termux wrapper around Google Antigravity CLI (`agy`). Driving `agy` from a third-party mobile client sits in a grey area of the Antigravity Terms and consumer accounts may encounter rate limits or Antigravity-specific suspension. **Do not rotate accounts to bypass limits.**
