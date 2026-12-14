@@ -10,6 +10,8 @@ import com.motionsalt.agent.MsaApp
 import com.motionsalt.agent.SessionService
 import com.motionsalt.agent.colab.ColabHostManager
 import com.motionsalt.agent.colab.ColabHostState
+import com.motionsalt.agent.termux.TermuxHostBridge
+import com.motionsalt.agent.termux.TermuxHostState
 import com.motionsalt.agent.data.AgentApiClient
 import com.motionsalt.agent.data.TerminalFileItem
 import com.motionsalt.agent.data.TerminalSessionResult
@@ -31,6 +33,7 @@ import com.motionsalt.agent.BuildConfig
 import com.motionsalt.core.ModelInfo
 import com.motionsalt.core.ProjectFileEntry
 import com.motionsalt.core.Protocol
+import com.motionsalt.core.TermuxCommandProtocol
 import com.motionsalt.core.Redaction
 import com.motionsalt.core.TimelineItem
 import com.motionsalt.core.TimelineReducer
@@ -74,6 +77,8 @@ data class AgentUiState(
     val errorText: String? = null,
     val agyVersion: String = "",
     val colab: ColabHostState = ColabHostState(),
+    val termux: TermuxHostState = TermuxHostState(),
+    val isLocalTermux: Boolean = false,
     val loginUrl: String? = null,
     val loginSubmitting: Boolean = false,
     val loginError: String? = null,
@@ -129,6 +134,15 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             terminal.disconnect()
             _ui.update { it.copy(errorText = "Colab disconnected: $reason", phase = ConnectionPhase.Disconnected, liveSession = false, liveAccountId = null) }
         },
+    )
+    val termuxHost = TermuxHostBridge(
+        app = app,
+        scope = viewModelScope,
+        onPairingCode = { code -> connectWithCode(code) },
+        onError = { msg ->
+            _ui.update { it.copy(errorText = msg, phase = ConnectionPhase.Error, statusText = "Termux start failed") }
+        },
+        onNote = { msg -> note(msg) },
     )
 
     private var api: AgentApiClient? = null
@@ -199,6 +213,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(colab = cs) }
             }
         }
+        viewModelScope.launch {
+            termuxHost.state.collect { ts ->
+                _ui.update { it.copy(termux = ts) }
+            }
+        }
         SessionService.onStopRequested = {
             viewModelScope.launch { disconnectAll(stopColab = true) }
         }
@@ -213,6 +232,30 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     fun navigate(route: AppRoute) {
         _ui.update { it.copy(route = route) }
+    }
+
+    fun refreshTermuxEnvironment() {
+        termuxHost.refreshEnvironment()
+    }
+
+    fun startTermuxHost(update: Boolean = false) {
+        if (api != null && _ui.value.isLocalTermux && !update) {
+            _ui.update { it.copy(route = AppRoute.Terminal, statusBanner = "Returned to active Termux terminal.") }
+            return
+        }
+        _ui.update { it.copy(errorText = null, statusBanner = null, isLocalTermux = true, phase = ConnectionPhase.ConnectingBackend, statusText = "Starting Termux host...") }
+        termuxHost.startHost(update = update)
+    }
+
+    fun openTermuxApp(): Boolean = termuxHost.openTermuxApp()
+
+    fun onTermuxPermissionDenied() {
+        val msg = "Termux Run Command permission was denied. Grant it in App Settings or run the setup command directly in Termux."
+        _ui.update { it.copy(errorText = msg, phase = ConnectionPhase.Error, statusText = "Permission needed") }
+    }
+
+    fun showStatusBanner(msg: String) {
+        _ui.update { it.copy(statusBanner = msg) }
     }
 
     fun acceptTermsNotice() {
@@ -333,63 +376,75 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun connectWithCode(rawCode: String) {
-        val pat = patStorage.loadPat()
-        if (pat.isNullOrBlank()) {
-            _ui.update { it.copy(errorText = "Please enter your GitHub PAT in Settings first.", route = AppRoute.Settings) }
-            return
-        }
         val pairing = runCatching { Protocol.parse(rawCode) }.getOrElse { e ->
             _ui.update { it.copy(errorText = e.message ?: "Invalid connection code") }
+            return
+        }
+        val isLocal = TermuxCommandProtocol.isLoopbackUrl(pairing.url)
+        val pat = patStorage.loadPat()
+        if (pat.isNullOrBlank() && !isLocal) {
+            _ui.update { it.copy(errorText = "Please enter your GitHub PAT in Settings first.", route = AppRoute.Settings) }
             return
         }
         val acctId = activeAccountId
             ?: colabHost.state.value.activeAccount?.id
             ?: colabHost.state.value.accounts.firstOrNull()?.id
-            ?: "default"
+            ?: if (isLocal) "termux" else "default"
         activeAccountId = acctId
         prefs.selectedAccountId = acctId
         prefs.lastCode = Protocol.encode(pairing)
         prefs.sessionActive = true
-
         _ui.update {
             it.copy(
                 phase = ConnectionPhase.ConnectingBackend,
-                statusText = "Connecting to Colab backend...",
+                statusText = if (isLocal) "Connecting to Termux local host..." else "Connecting to Colab backend...",
                 errorText = null,
+                isLocalTermux = isLocal,
                 route = AppRoute.Terminal,
             )
         }
-
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val client = AgentApiClient(pairing) { note(it) }
-                note("connecting to backend at ${runCatching { java.net.URI(pairing.url).host }.getOrNull()}")
+                note("connecting to backend at ${runCatching { java.net.URI(pairing.url).host }.getOrNull()} (local=$isLocal)")
                 val h = client.health()
                 val agyVer = h.optString("agy_version", "unknown")
-                _ui.update { it.copy(phase = ConnectionPhase.RestoringAuth, statusText = "Restoring account login & workspace...") }
-                val termSess = client.openTerminalSession(pat, acctId, _ui.value.dataRepo)
-                note("term/session ok: creds=${termSess.hasCredentials} restored=${termSess.restored}")
-                api = client
-                val restoredSummary = buildList {
-                    if ((termSess.restored["auth"] ?: 0) > 0) add("credentials")
-                    if ((termSess.restored["conv"] ?: 0) > 0) add("conversations")
-                    if ((termSess.restored["work"] ?: 0) > 0) add("workspace")
+                val healthWorkdir = h.optString("workdir", "")
+                var termSess: TerminalSessionResult? = null
+                val banner: String?
+                if (!pat.isNullOrBlank()) {
+                    _ui.update { it.copy(phase = ConnectionPhase.RestoringAuth, statusText = "Restoring account login & workspace...") }
+                    val ts = client.openTerminalSession(pat, acctId, _ui.value.dataRepo)
+                    termSess = ts
+                    note("term/session ok: creds=${ts.hasCredentials} restored=${ts.restored}")
+                    val restoredSummary = buildList {
+                        if ((ts.restored["auth"] ?: 0) > 0) add("credentials")
+                        if ((ts.restored["conv"] ?: 0) > 0) add("conversations")
+                        if ((ts.restored["work"] ?: 0) > 0) add("workspace")
+                    }
+                    banner = when {
+                        restoredSummary.isNotEmpty() -> "Restored ${restoredSummary.joinToString(", ")} from your private data repo."
+                        !ts.hasCredentials -> "No saved Antigravity login yet. Use the sign-in menu or link in the terminal."
+                        else -> null
+                    }
+                } else {
+                    note("connected without GitHub PAT (Termux local storage only)")
+                    banner = "Connected to Termux local host. Add a GitHub PAT in Settings anytime to back up logins & files."
                 }
-                val banner = when {
-                    restoredSummary.isNotEmpty() -> "Restored ${restoredSummary.joinToString(", ")} from your private data repo."
-                    !termSess.hasCredentials -> "No saved Antigravity login yet. Use the sign-in menu or link in the terminal."
-                    else -> null
+                if (isLocal) {
+                    SessionService.update(msaApp, "MOTIONSALT Agent (Termux)", "Local Termux terminal active")
                 }
                 _ui.update {
                     it.copy(
                         phase = ConnectionPhase.Ready,
-                        statusText = "Connected",
+                        statusText = if (isLocal) "Connected (Termux)" else "Connected",
                         agyVersion = agyVer,
                         liveSession = true,
                         liveAccountId = acctId,
+                        isLocalTermux = isLocal,
                         offline = false,
                         termSessionStatus = termSess,
-                        terminalFilesRoot = termSess.workdir,
+                        terminalFilesRoot = termSess?.workdir?.ifBlank { healthWorkdir } ?: healthWorkdir,
                         statusBanner = banner,
                     )
                 }
@@ -518,7 +573,13 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     fun reconnectLastOrColab() {
         val saved = prefs.lastCode
         if (!saved.isNullOrBlank()) {
-            connectWithCode(saved)
+            if (TermuxCommandProtocol.isLoopbackUrl(saved) && _ui.value.phase == ConnectionPhase.Error) {
+                startTermuxHost(update = false)
+            } else {
+                connectWithCode(saved)
+            }
+        } else if (_ui.value.isLocalTermux) {
+            startTermuxHost(update = false)
         } else {
             val acct = colabHost.state.value.activeAccount
                 ?: colabHost.state.value.accounts.firstOrNull { it.id == activeAccountId }
@@ -526,7 +587,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             if (acct != null) {
                 openAccountColab(acct)
             } else {
-                _ui.update { it.copy(route = AppRoute.Home, errorText = "Add or pick an account first.") }
+                _ui.update { it.copy(route = AppRoute.Home, errorText = "Start Termux local host or add a Colab account first.") }
             }
         }
     }
@@ -1012,9 +1073,15 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Disconnect and stop runtime: best-effort backend shutdown, then tear down the Colab tab. Needs no backend. */
     fun disconnectAndStopRuntime() {
-        note("user: disconnect and stop runtime (live=${api != null})")
+        val wasLocal = _ui.value.isLocalTermux && !colabHost.state.value.hasWebView
+        note("user: disconnect and stop runtime (live=${api != null}, local=$wasLocal)")
         disconnectAll(stopColab = true)
-        _ui.update { it.copy(errorText = null, statusBanner = "Disconnected. The Colab tab was closed and the runtime will be released.") }
+        val banner = if (wasLocal) {
+            "Disconnected and stopped the local Termux host."
+        } else {
+            "Disconnected. The Colab tab was closed and the runtime will be released."
+        }
+        _ui.update { it.copy(errorText = null, statusBanner = banner) }
     }
 
     fun disconnectAll(stopColab: Boolean) {
@@ -1029,6 +1096,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             prefs.lastCode = null
             viewModelScope.launch(Dispatchers.IO) { client?.shutdown() }
             colabHost.stopSession()
+            SessionService.stop(msaApp)
+            termuxHost.clearStatus()
         }
         _ui.update {
             it.copy(
@@ -1038,6 +1107,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 route = AppRoute.Home,
                 liveSession = false,
                 liveAccountId = null,
+                isLocalTermux = false,
             )
         }
     }

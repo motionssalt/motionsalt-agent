@@ -332,4 +332,5 @@ def create_starlette_app(
             log.note(f"{request.method} {request.url.path} -> HTTP {response.status_code}", "ERROR")
         return response
 
+    app.add_middleware(BaseHTTPMiddleware, dispatch=auth_middleware)
     return app

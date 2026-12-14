@@ -24,6 +24,7 @@ fun AppRoot(
     onPickAttachments: () -> Unit,
     onOpenLoginUrl: (String) -> Unit,
     onExportFile: (String) -> Unit,
+    onRequestStartTermux: (update: Boolean) -> Unit = {},
     onDarkBars: (lightBars: Boolean) -> Unit,
 ) {
     val ui by vm.ui.collectAsState()
@@ -71,13 +72,14 @@ fun AppRoot(
                 if (!ui.colab.isBrowserVisible) {
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         when (ui.route) {
-                            AppRoute.Home -> HomeScreen(ui = ui, vm = vm)
+                            AppRoute.Home -> HomeScreen(ui = ui, vm = vm, onStartTermux = onRequestStartTermux)
                             AppRoute.Terminal -> TerminalScreen(
                                 ui = ui,
                                 vm = vm,
                                 onPickAttachments = onPickAttachments,
                                 onOpenExternalUrl = onOpenLoginUrl,
                                 onExportFile = onExportFile,
+                                onStartTermux = onRequestStartTermux,
                             )
                             AppRoute.Chat -> ChatScreen(
                                 ui = ui,
