@@ -94,6 +94,9 @@ class TerminalKeysTest {
         assertEquals(TermControlEvent.Exit(0), TerminalProtocol.parseControl("""{"t":"exit","code":0}"""))
         assertEquals(TermControlEvent.Overflow, TerminalProtocol.parseControl("""{"t":"overflow"}"""))
         assertEquals(TermControlEvent.Ping, TerminalProtocol.parseControl("""{"t":"ping"}"""))
-        assertEquals("""{"t":"resize","cols":100,"rows":40}""", TerminalProtocol.resizeJson(100, 40))
+        val resize = org.json.JSONObject(TerminalProtocol.resizeJson(100, 40))
+        assertEquals("resize", resize.getString("t"))
+        assertEquals(100, resize.getInt("cols"))
+        assertEquals(40, resize.getInt("rows"))
     }
 }
