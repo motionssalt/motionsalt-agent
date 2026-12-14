@@ -1,0 +1,18 @@
+GET /api/v1/health -> 200 '{"ok":true,"session_id":"g2","uptime_s":1.4,"agy_version":"1.5.30","restarts":0,"last_error":""}'
+PASS health ok
+GET /api/v1/models -> 200 '{"models":[]}'
+PASS signed-out model list has no bogus 'Fetching' entry
+POST /api/v1/auth/login/start -> 200 '{"url":"https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=884354919052-36trc1jjb3tguiac32ov6cod268c5blh.apps.googleusercontent.com&code_challenge=wq1gMQmH6n4W2fyhH7JciemaM5P5BjHXCWndipsqNaA&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%'
+PASS login/start returns a Google URL
+PASS redirect_uri is the Antigravity callback page
+PASS URL carries state and client_id
+POST /api/v1/auth/login/submit -> 200 '{"ok":false,"error":"Google rejected that code. Sign in again and paste the new code."}'
+PASS bad code -> ok:false with a plain message
+ERROR TEXT: Google rejected that code. Sign in again and paste the new code.
+POST /api/v1/auth/login/start -> 200 '{"url":"https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=884354919052-36trc1jjb3tguiac32ov6cod268c5blh.apps.googleusercontent.com&code_challenge=TFMbJ11rhDJGSVCiP1fFmepGlCuzBxQvhhU8WfVsWlQ&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%'
+PASS a new link can be requested after a failed code
+POST /api/v1/auth/login/submit -> 200 '{"ok":false,"error":"Sign-in failed: that callback link does not belong to this sign-in attempt. Tap Get sign-in link again."}'
+PASS callback URL without a code is rejected cleanly
+GET /api/v1/health -> 200 '{"ok":true,"session_id":"g2","uptime_s":27.4,"agy_version":"1.5.30","restarts":0,"last_error":""}'
+PASS backend still healthy after failed sign-ins
+EXIT 0
