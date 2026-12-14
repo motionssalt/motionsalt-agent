@@ -31,6 +31,10 @@ class PublicRepoRefused(GitHubError):
     pass
 
 
+class DeletionRefused(GitHubError):
+    """Releases hold every teammate's saved state: the app never deletes one unless a person asked for it."""
+
+
 def _redact(text, token):
     return str(text).replace(token, "<token>") if token else str(text)
 
@@ -109,7 +113,11 @@ class ReleaseStore:
                 return out
             page += 1
 
+    allow_release_delete = False     # B5: only an explicit, person-initiated purge flips this
+
     def delete_release(self, rel):
+        if not self.allow_release_delete:
+            raise DeletionRefused("Deleting data repo releases is disabled for the running agent.")
         self._req("DELETE", f"/repos/{self.repo}/releases/{rel['id']}", ok=(204,))
         try:
             self._req("DELETE", f"/repos/{self.repo}/git/refs/tags/{rel['tag_name']}", ok=(204, 422, 404))
