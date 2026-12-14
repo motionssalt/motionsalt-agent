@@ -113,8 +113,7 @@ jobs:
             asset="$RUNNER_TEMP/MOTIONSALT-Agent-$ver-$abi.apk"
             cp "$apk_dir/$output" "$asset"
             certs=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$asset" 2>&1)
-            actual=$(printf "%s
-" "$certs" | sed -n 's/^.*[Ss]igner[^:]*: certificate SHA-256 digest: //p' | sort -u | tr -d '[:space:]')
+            actual=$(printf "%s\n" "$certs" | sed -n 's/^.*[Ss]igner[^:]*: certificate SHA-256 digest: //p' | sort -u | tr -d '[:space:]')
             manifest=$("$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$asset" 2>&1 | sed -n '1p')
             echo "abi=$abi actual=$actual manifest=$manifest"
             if [ "$actual" != "$expected" ] || [[ "$manifest" != "package: name='com.motionsalt.agent' versionCode='$GITHUB_RUN_NUMBER' versionName='$ver'"* ]]; then
@@ -132,4 +131,7 @@ jobs:
             echo "Release $tag already exists"
             exit 0
           fi
-          gh release create "$tag" "$RUNNER_TEMP"/MOTIONSALT-Agent-"$ver"-*.apk             --target "$GITHUB_SHA"             --title "MOTIONSALT Agent $ver"             --notes "Signed release build $ver (versionCode $GITHUB_RUN_NUMBER, minSdk 26). Universal + arm64-v8a, armeabi-v7a, x86_64 APKs."
+          gh release create "$tag" "$RUNNER_TEMP"/MOTIONSALT-Agent-"$ver"-*.apk \
+            --target "$GITHUB_SHA" \
+            --title "MOTIONSALT Agent $ver" \
+            --notes "Signed release build $ver (versionCode $GITHUB_RUN_NUMBER, minSdk 26). Universal + arm64-v8a, armeabi-v7a, x86_64 APKs."
