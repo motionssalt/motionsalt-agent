@@ -133,7 +133,15 @@ jobs:
             echo "Release $tag already exists"
             exit 0
           fi
-          gh release create "$tag" "$RUNNER_TEMP"/MOTIONSALT-Agent-"$ver"-*.apk \
-            --target "$GITHUB_SHA" \
-            --title "MOTIONSALT Agent $ver" \
-            --notes "Signed release build $ver (versionCode $GITHUB_RUN_NUMBER, minSdk 26). Universal + arm64-v8a, armeabi-v7a, x86_64 APKs."
+          ls -l "$RUNNER_TEMP"/MOTIONSALT-Agent-"$ver"-*.apk
+          for i in 1 2 3; do
+            if gh release create "$tag" "$RUNNER_TEMP"/MOTIONSALT-Agent-"$ver"-*.apk \
+              --target "$GITHUB_SHA" \
+              --title "MOTIONSALT Agent $ver" \
+              --notes "Signed release build $ver (versionCode $GITHUB_RUN_NUMBER, minSdk 26). Universal + arm64-v8a, armeabi-v7a, x86_64 APKs."; then
+              exit 0
+            fi
+            echo "gh release create failed (attempt $i)"; sleep 20
+            gh release view "$tag" >/dev/null 2>&1 && { echo "Release $tag exists now"; exit 0; }
+          done
+          exit 1

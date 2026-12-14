@@ -24,4 +24,17 @@ object SessionNavigation {
 
     /** The "Return to chat" button is shown whenever a live session exists. */
     fun showReturnToChat(hasLiveSession: Boolean): Boolean = hasLiveSession
+
+    /**
+     * Show Colab / Disconnect controls must be reachable whenever anything of a session exists, including a failed
+     * connect (no backend, no live session), so the person is never stuck.
+     */
+    fun showSessionControls(hasLiveSession: Boolean, colabSessionActive: Boolean, hasColabWebView: Boolean, phaseIsIdle: Boolean): Boolean =
+        hasLiveSession || colabSessionActive || hasColabWebView || !phaseIsIdle
+
+    /** "Show Colab" reveals the existing browser, or reopens Colab for the account when the WebView is gone. */
+    fun showColabAction(hasColabWebView: Boolean): ShowColabAction =
+        if (hasColabWebView) ShowColabAction.RevealBrowser else ShowColabAction.ReopenForAccount
 }
+
+enum class ShowColabAction { RevealBrowser, ReopenForAccount }

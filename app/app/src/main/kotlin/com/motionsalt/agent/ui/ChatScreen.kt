@@ -293,6 +293,12 @@ fun ChatScreen(
                         onDismissError = { vm.dismissError() },
                         onCopyLog = { vm.collectDiagnostics { text -> copyToClipboard(appContext, "MOTIONSALT Agent log", text) } },
                     )
+                    if (ui.phase == ConnectionPhase.Error || ui.phase == ConnectionPhase.Disconnected || ui.errorText != null) {
+                        SessionControlsRow(
+                            onShowColab = { vm.showColab() },
+                            onDisconnect = { vm.disconnectAndStopRuntime() },
+                        )
+                    }
                 }
             },
         ) { innerPadding ->

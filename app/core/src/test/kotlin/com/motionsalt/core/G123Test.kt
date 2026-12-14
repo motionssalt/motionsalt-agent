@@ -71,4 +71,17 @@ class G123Test {
         assertNull(OfflineHistory.pickAsset(listOf("other"), "index.json"))
         assertTrue(OfflineHistory.parseIndex("not json").isEmpty())
     }
+
+    @Test fun sessionControlsAreReachableEvenAfterFailedConnect() {
+        // failed connect: no live session, WebView still around, phase not idle
+        assertTrue(SessionNavigation.showSessionControls(false, true, true, false))
+        assertTrue(SessionNavigation.showSessionControls(false, false, true, true))
+        assertTrue(SessionNavigation.showSessionControls(false, false, false, false))
+        assertFalse(SessionNavigation.showSessionControls(false, false, false, true))
+    }
+
+    @Test fun showColabWorksWithOrWithoutWebView() {
+        assertEquals(ShowColabAction.RevealBrowser, SessionNavigation.showColabAction(true))
+        assertEquals(ShowColabAction.ReopenForAccount, SessionNavigation.showColabAction(false))
+    }
 }

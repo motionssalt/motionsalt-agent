@@ -88,6 +88,11 @@
       "t": "2026-12-14T01:35:57Z",
       "decision": "Keep the existing distinct Agent artwork and verify the signed package before publishing.",
       "reason": "The deployed interim design has the requested adaptive and monochrome variants; per-APK verification catches stale or omitted resources without another redesign."
+    },
+    {
+      "t": "2026-12-14T07:00:20Z",
+      "decision": "Disconnect and stop runtime = best-effort backend shutdown + destroy Colab WebView tab; no DOM-scripted Colab menu click.",
+      "reason": "Brittle, unverifiable without Victor's account; closing the tab releases the idle runtime."
     }
   ],
   "known_issues": [
@@ -162,6 +167,12 @@
         "title": "Way back to chats",
         "status": "done",
         "notes": "Root cause: no navigation path existed besides rerunning Colab. Added Open chats per account, Return to chat for live sessions, offline history read from the data repo with stored PAT, send offers to connect, never a second runtime while one is alive. Pure rules in SessionNavigation.kt with tests in G123Test (leave/return connected and not connected, other account offline, no second runtime). Android CI 49195940484 passed; released app-v1.0.13."
+      },
+      {
+        "id": "G4",
+        "title": "Evidence 1.0.13: diagnostics without backend, Show Colab, Disconnect",
+        "status": "in_progress",
+        "notes": "Cell diagnostics panel + Copy log + local/public self-checks (c070d27) already in repo, unreleased because release step failed on run 14. Added Show Colab and Disconnect and stop runtime buttons (Home + chat strip) that need no backend; release step now logs and retries."
       }
     ],
     "decisions": [

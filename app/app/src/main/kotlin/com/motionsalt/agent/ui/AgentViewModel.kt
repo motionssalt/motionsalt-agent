@@ -24,6 +24,7 @@ import com.motionsalt.core.ErrorMessages
 import com.motionsalt.core.OpenChatsAction
 import com.motionsalt.core.SendAction
 import com.motionsalt.core.SessionNavigation
+import com.motionsalt.core.ShowColabAction
 import com.motionsalt.agent.BuildConfig
 import com.motionsalt.core.ModelInfo
 import com.motionsalt.core.ProjectFileEntry
@@ -804,6 +805,32 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissError() {
         _ui.update { it.copy(errorText = null, statusBanner = null) }
+    }
+
+    /** Show the Colab browser. Works with no backend connection (e.g. after "connect failed"). */
+    fun showColab() {
+        val cs = colabHost.state.value
+        when (SessionNavigation.showColabAction(colabHost.webView != null)) {
+            ShowColabAction.RevealBrowser -> colabHost.showBrowser()
+            ShowColabAction.ReopenForAccount -> {
+                val acct = cs.activeAccount
+                    ?: cs.accounts.firstOrNull { it.id == activeAccountId }
+                    ?: cs.accounts.firstOrNull()
+                if (acct == null) {
+                    _ui.update { it.copy(errorText = "No Colab account yet. Add one on the home screen first.") }
+                } else {
+                    note("showColab: reopening Colab for ${acct.nickname}")
+                    colabHost.openColabFor(acct)
+                }
+            }
+        }
+    }
+
+    /** Disconnect and stop runtime: best-effort backend shutdown, then tear down the Colab tab. Needs no backend. */
+    fun disconnectAndStopRuntime() {
+        note("user: disconnect and stop runtime (live=${api != null})")
+        disconnectAll(stopColab = true)
+        _ui.update { it.copy(errorText = null, statusBanner = "Disconnected. The Colab tab was closed and the runtime will be released.") }
     }
 
     fun disconnectAll(stopColab: Boolean) {

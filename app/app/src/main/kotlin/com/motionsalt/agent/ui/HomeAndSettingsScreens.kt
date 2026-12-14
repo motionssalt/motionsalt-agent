@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.motionsalt.agent.BuildConfig
 import com.motionsalt.agent.data.ThemeChoice
 import com.motionsalt.colabhost.ColabAccount
+import com.motionsalt.core.ConnectionPhase
 import com.motionsalt.core.SessionNavigation
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,6 +107,33 @@ fun HomeScreen(
                         Button(onClick = { vm.acceptTermsNotice() }) {
                             Text("Acknowledge")
                         }
+                    }
+                }
+            }
+
+            if (SessionNavigation.showSessionControls(
+                    hasLiveSession = ui.liveSession,
+                    colabSessionActive = ui.colab.isSessionActive,
+                    hasColabWebView = ui.colab.hasWebView,
+                    phaseIsIdle = ui.phase == ConnectionPhase.Disconnected,
+                )
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Colab session", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (ui.errorText != null) ui.errorText else "A Colab session is open. You can look at it or stop it here, even if the connection failed.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        SessionControlsRow(
+                            onShowColab = { vm.showColab() },
+                            onDisconnect = { vm.disconnectAndStopRuntime() },
+                        )
                     }
                 }
             }
@@ -472,5 +500,18 @@ fun AccountRow(
                 Text("Open chats")
             }
         }
+    }
+}
+
+
+/** Works with no backend connection: reveal the Colab browser, or stop everything and release the runtime. */
+@Composable
+fun SessionControlsRow(onShowColab: () -> Unit, onDisconnect: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(onClick = onShowColab, modifier = Modifier.weight(1f)) { Text("Show Colab") }
+        OutlinedButton(onClick = onDisconnect, modifier = Modifier.weight(1f)) { Text("Disconnect and stop runtime") }
     }
 }
