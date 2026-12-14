@@ -3,7 +3,11 @@
 import base64, json, os, sys, urllib.request, urllib.error
 name, path = sys.argv[1], sys.argv[2]
 repo, tok = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_TOKEN"]
-data = open(path, "rb").read()[-120000:]
+import re
+raw = open(path, "rb").read().decode("utf-8", "replace")
+raw = re.sub(r"(gh[pousr]_|github_pat_)[A-Za-z0-9_]{10,}", "[REDACTED-GH-TOKEN]", raw)
+raw = re.sub(r"eyJ[A-Za-z0-9_\-]{20,}", "[REDACTED-JWT]", raw)
+data = raw.encode()[-120000:]
 url = f"https://api.github.com/repos/{repo}/contents/logs/{name}.txt"
 body = json.dumps({"message": f"log {name}", "branch": "ci-logs", "content": base64.b64encode(data).decode()}).encode()
 req = urllib.request.Request(url, data=body, method="PUT", headers={"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json"})
