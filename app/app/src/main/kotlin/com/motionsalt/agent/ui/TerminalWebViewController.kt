@@ -376,7 +376,7 @@ class TerminalWebViewController(
         val trimmed = raw.trim()
         if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
             return runCatching {
-                org.json.JSONObject("{"v":$trimmed}").optString("v")
+                org.json.JSONTokener(trimmed).nextValue() as? String ?: ""
             }.getOrDefault("")
         }
         return trimmed
