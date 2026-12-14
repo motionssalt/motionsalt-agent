@@ -1,0 +1,18 @@
+Traceback (most recent call last):
+  File "/home/runner/work/motionsalt-agent/motionsalt-agent/scripts/g2_signin.py", line 69, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/runner/work/motionsalt-agent/motionsalt-agent/scripts/g2_signin.py", line 32, in main
+    agy = ensure_agy_installed()
+          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/motionsalt-agent/motionsalt-agent/backend/agyhost/runner.py", line 118, in ensure_agy_installed
+    _install_wallentx_tarball(timeout=timeout)
+  File "/home/runner/work/motionsalt-agent/motionsalt-agent/backend/agyhost/runner.py", line 95, in _install_wallentx_tarball
+    qemu = _ensure_qemu_arm64_runtime(timeout=timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/motionsalt-agent/motionsalt-agent/backend/agyhost/runner.py", line 56, in _ensure_qemu_arm64_runtime
+    raise RuntimeError(
+RuntimeError: Could not install QEMU ARM64 runtime for wallentx agy: E: Failed to fetch https://packages.microsoft.com/ubuntu/24.04/prod/dists/noble/InRelease  403  Forbidden [IP: 13.107.246.40 443]
+E: The repository 'https://packages.microsoft.com/ubuntu/24.04/prod noble InRelease' is no longer signed.
+
+EXIT 1
