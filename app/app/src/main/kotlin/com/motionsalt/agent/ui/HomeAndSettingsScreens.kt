@@ -697,6 +697,15 @@ fun SettingsScreenContent(
                             if (ts.lastSaved.isNotEmpty()) {
                                 append("Saved parts: ${ts.lastSaved.keys.joinToString(", ")}\n")
                             }
+                            if (ts.syncRev > 0) {
+                                append("Team sync revision: r${ts.syncRev}\n")
+                            }
+                            if (ts.peers.isNotEmpty()) {
+                                append("Active teammates: ${ts.peers.joinToString(", ") { it.who }}\n")
+                            }
+                            if (ts.conflicts.isNotEmpty()) {
+                                append("Conflict copies kept: ${ts.conflicts.joinToString(", ")}\n")
+                            }
                             if (ts.lastError.isNotBlank()) {
                                 append("Last save note: ${ts.lastError}")
                             }

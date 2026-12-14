@@ -42,6 +42,13 @@ data class OpenChatResult(
     val files: List<ProjectFileEntry>,
 )
 
+data class ActivePeer(
+    val runtime: String,
+    val who: String,
+    val status: String = "active",
+    val lastSeenSec: Long = 0L,
+)
+
 data class TerminalSessionResult(
     val restored: Map<String, Int>,
     val lastSaved: Map<String, Long>,
@@ -49,6 +56,10 @@ data class TerminalSessionResult(
     val hasCredentials: Boolean,
     val workdir: String,
     val agent: String = "agy",
+    val peers: List<ActivePeer> = emptyList(),
+    val conflicts: List<String> = emptyList(),
+    val syncRev: Int = 0,
+    val teammate: String = "",
 )
 
 data class TerminalFileItem(
@@ -308,6 +319,7 @@ class AgentApiClient(
         dataRepo: String,
         runWithoutAsking: Boolean = true,
         agent: String = "agy",
+        teammate: String = "",
     ): TerminalSessionResult {
         val body = JSONObject()
             .put("github_pat", pat)
@@ -315,6 +327,7 @@ class AgentApiClient(
             .put("data_repo", dataRepo)
             .put("run_without_asking", runWithoutAsking)
             .put("agent", agent)
+            .put("teammate", teammate)
             .toString()
             .toRequestBody(jsonMedia)
         val res = execJson(reqBuilder("/api/v1/term/session").post(body).build())
@@ -348,8 +361,9 @@ class AgentApiClient(
         return execJson(reqBuilder("/api/v1/term/config").post(obj.toString().toRequestBody(jsonMedia)).build())
     }
 
-    fun termPersistStatus(): TerminalSessionResult {
-        return parseTerminalSession(execJson(reqBuilder("/api/v1/term/persist").get().build()))
+    fun termPersistStatus(refresh: Boolean = false): TerminalSessionResult {
+        val path = if (refresh) "/api/v1/term/persist?refresh=true" else "/api/v1/term/persist"
+        return parseTerminalSession(execJson(reqBuilder(path).get().build()))
     }
 
     fun saveTerminalStateNow(): Map<String, String> {
@@ -546,6 +560,22 @@ class AgentApiClient(
         val restored = restObj.keys().asSequence().associateWith { restObj.optInt(it, 0) }
         val savedObj = res.optJSONObject("last_saved") ?: JSONObject()
         val lastSaved = savedObj.keys().asSequence().associateWith { savedObj.optLong(it, 0L) }
+        val peersArr = res.optJSONArray("peers") ?: JSONArray()
+        val peers = (0 until peersArr.length()).mapNotNull { i ->
+            val o = peersArr.optJSONObject(i) ?: return@mapNotNull null
+            val who = o.optString("who").ifBlank { o.optString("runtime") }
+            if (who.isBlank()) return@mapNotNull null
+            ActivePeer(
+                runtime = o.optString("runtime"),
+                who = who,
+                status = o.optString("status", "active"),
+                lastSeenSec = o.optLong("last_seen", 0L),
+            )
+        }
+        val confArr = res.optJSONArray("conflicts") ?: JSONArray()
+        val conflicts = (0 until confArr.length()).mapNotNull { i ->
+            confArr.optString(i).takeIf { it.isNotBlank() }
+        }
         return TerminalSessionResult(
             restored = restored,
             lastSaved = lastSaved,
@@ -553,6 +583,10 @@ class AgentApiClient(
             hasCredentials = res.optBoolean("has_credentials", false),
             workdir = res.optString("workdir"),
             agent = res.optString("agent", "agy").ifBlank { "agy" },
+            peers = peers,
+            conflicts = conflicts,
+            syncRev = res.optInt("sync_rev", 0),
+            teammate = res.optString("teammate"),
         )
     }
 

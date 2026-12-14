@@ -567,6 +567,10 @@ class AgentSessionManager:
         for part, dest in (("agy.tgz", self.home_dir), ("proj.tgz", workdir), ("att.tgz", workdir / ".attachments")):
             blob = await asyncio.to_thread(ds.get_part, idx, chat_id, part)
             if blob:
+                if part == "proj.tgz" and workdir.exists() and any(workdir.iterdir()):
+                    await asyncio.to_thread(
+                        agentcfg.backup_workspace, workdir, self.workspaces_root / ".backups" / chat_id
+                    )
                 tmp = Path(snap._new_tmp())
                 try:
                     tmp.write_bytes(blob)

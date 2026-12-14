@@ -166,6 +166,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private var api: AgentApiClient? = null
     private var webSocket: WebSocket? = null
     private var wsReconnectJob: Job? = null
+    private var peersPollJob: Job? = null
     private var activeAccountId: String? = prefs.selectedAccountId
     private val diagNotes = ArrayDeque<String>()
 
@@ -582,8 +583,16 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 val agyVer = h.optString("agy_version", "unknown")
                 transferManager.setClient(client)
                 _ui.update { it.copy(phase = ConnectionPhase.RestoringAuth, statusText = "Restoring account login & workspace...") }
-                val termSess = client.openTerminalSession(pat, acctId, _ui.value.dataRepo, runWithoutAsking = _ui.value.runWithoutAsking, agent = _ui.value.selectedAgent)
-                note("term/session ok: creds=${termSess.hasCredentials} restored=${termSess.restored}")
+                val teammateName = colabHost.state.value.accounts.firstOrNull { it.id == acctId }?.nickname ?: acctId
+                val termSess = client.openTerminalSession(
+                    pat,
+                    acctId,
+                    _ui.value.dataRepo,
+                    runWithoutAsking = _ui.value.runWithoutAsking,
+                    agent = _ui.value.selectedAgent,
+                    teammate = teammateName,
+                )
+                note("term/session ok: creds=${termSess.hasCredentials} restored=${termSess.restored} peers=${termSess.peers.size}")
                 api = client
                 val localKeys = apiKeysStorage.activeKeys()
                 if (localKeys.isNotEmpty()) {
@@ -597,8 +606,12 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                     if ((termSess.restored["work"] ?: 0) > 0) add("workspace")
                 }
                 val banner = when {
-                    restoredSummary.isNotEmpty() -> "Restored ${restoredSummary.joinToString(", ")} from your private data repo."
-                    !termSess.hasCredentials -> "No saved Antigravity login yet. Use the sign-in menu or link in the terminal."
+                    termSess.conflicts.isNotEmpty() ->
+                        "Synced with teammates — both copies kept for: ${termSess.conflicts.joinToString(", ")}"
+                    restoredSummary.isNotEmpty() ->
+                        "Restored ${restoredSummary.joinToString(", ")} from your private data repo."
+                    !termSess.hasCredentials ->
+                        "No saved Antigravity login yet. Use the sign-in menu or link in the terminal."
                     else -> null
                 }
                 _ui.update {
@@ -618,6 +631,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.Main) {
                     terminal.attachClient(client)
                 }
+                startPeersPolling(client, acctId)
                 refreshTerminalFiles("")
             }.onFailure { exc ->
                 val msg = friendly(exc)
@@ -1019,11 +1033,36 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun startPeersPolling(client: AgentApiClient, acctId: String) {
+        peersPollJob?.cancel()
+        peersPollJob = viewModelScope.launch(Dispatchers.IO) {
+            while (api === client) {
+                kotlinx.coroutines.delay(30_000L)
+                if (api !== client) break
+                runCatching { client.termPersistStatus(refresh = true) }.onSuccess { st ->
+                    val prevConflicts = _ui.value.termSessionStatus?.conflicts.orEmpty().toSet()
+                    val newConflicts = st.conflicts.filter { it !in prevConflicts }
+                    val now = System.currentTimeMillis()
+                    cacheStore.saveTermSettings(acctId, st, now)
+                    _ui.update { cur ->
+                        cur.copy(
+                            termSessionStatus = st,
+                            termSettingsUpdatedAtMs = now,
+                            statusBanner = if (newConflicts.isNotEmpty()) {
+                                "Synced with teammates — both copies kept for: ${newConflicts.joinToString(", ")}"
+                            } else cur.statusBanner,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     fun refreshTerminalPersistence() {
         val client = api ?: return
         val acct = currentAccountKey()
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { client.termPersistStatus() }
+            runCatching { client.termPersistStatus(refresh = true) }
                 .onSuccess { st ->
                     val now = System.currentTimeMillis()
                     cacheStore.saveTermSettings(acct, st, now)
@@ -1038,14 +1077,20 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val saved = client.saveTerminalStateNow()
-                val st = client.termPersistStatus()
+                val st = client.termPersistStatus(refresh = true)
                 val now = System.currentTimeMillis()
                 cacheStore.saveTermSettings(acct, st, now)
+                val banner = when {
+                    st.conflicts.isNotEmpty() ->
+                        "Saved (${saved.keys.joinToString(", ")}). Both copies kept for: ${st.conflicts.joinToString(", ")}"
+                    saved.isEmpty() -> "Everything is already up to date."
+                    else -> "Saved: ${saved.keys.joinToString(", ")}."
+                }
                 _ui.update {
                     it.copy(
                         termSessionStatus = st,
                         termSettingsUpdatedAtMs = now,
-                        statusBanner = if (saved.isEmpty()) "Everything is already up to date." else "Saved: ${saved.keys.joinToString(", ")}.",
+                        statusBanner = banner,
                     )
                 }
             }.onFailure { e ->
@@ -1393,6 +1438,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     fun disconnectAll(stopColab: Boolean) {
         wsReconnectJob?.cancel()
+        peersPollJob?.cancel()
         webSocket?.close(1000, "user_disconnect")
         terminal.disconnect()
         webSocket = null

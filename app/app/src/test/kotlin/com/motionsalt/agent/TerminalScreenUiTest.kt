@@ -275,4 +275,54 @@ class TerminalScreenUiTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun activeTeammatesBannerIsDisplayedWhenPeersAreActive() {
+        rule.setContent {
+            MsaTheme(choice = ThemeChoice.Dark) {
+                TerminalScreenContent(
+                    ui = AgentUiState(
+                        phase = ConnectionPhase.Ready,
+                        liveSession = true,
+                        termSessionStatus = com.motionsalt.agent.data.TerminalSessionResult(
+                            restored = emptyMap(),
+                            lastSaved = emptyMap(),
+                            lastError = "",
+                            hasCredentials = true,
+                            workdir = "/content/work",
+                            peers = listOf(
+                                com.motionsalt.agent.data.ActivePeer("rt2", "Sarah"),
+                                com.motionsalt.agent.data.ActivePeer("rt3", "Cy"),
+                            ),
+                        ),
+                    ),
+                    term = TerminalUiState(connected = true, alive = true),
+                    onBackToAccounts = {},
+                    onPickAttachments = {},
+                    onOpenFiles = {},
+                    onShowColab = {},
+                    onDisconnect = {},
+                    onReconnect = {},
+                    onRestartProcess = {},
+                    onSaveStateNow = {},
+                    onOpenSettings = {},
+                    onDismissError = {},
+                    onCopyLog = {},
+                    onCopySelection = {},
+                    onFontDelta = {},
+                    onScrollBottom = {},
+                    onFocusKeyboard = {},
+                    onOpenLink = {},
+                    onDismissSignIn = {},
+                    onKey = {},
+                    onToggleCtrl = {},
+                    onToggleAlt = {},
+                    onCtrlC = {},
+                    onPaste = {},
+                    terminalViewport = { mod -> Box(mod) { Text("terminal-viewport") } },
+                )
+            }
+        }
+        rule.onNodeWithText("Active teammates: Sarah, Cy").assertIsDisplayed()
+    }
 }

@@ -141,6 +141,8 @@ class TeamSync:
                     elif r is None:
                         continue                          # they deleted it, we edited it: our edit wins
                     else:                                 # both changed it differently: keep both
+                        if backup is None:
+                            backup = agentcfg.backup_workspace(self.workdir, self.backup_dir)
                         who = head.get("saved_by") or head["_rt"]
                         cpath = f"{path}.conflict-{_slug(who)}-r{head['_rev']}"
                         dst = self.workdir / cpath

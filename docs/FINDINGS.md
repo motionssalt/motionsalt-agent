@@ -294,3 +294,16 @@ Intent: implement Part A (A2-A7) systematically, keeping all WebView/scrollback 
 - `server.py`: added `agent: str = "agy"` (plus `teammate` and `runtime_id` for B7) to `SessionInitReq`, fixing HTTP 400 (`AttributeError` on `req.agent`) in `test_session_route_saves_on_shutdown_and_restores_on_new_runtime`.
 - `HomeAndSettingsScreens.kt`: replaced `AlertDialog` for API key entry with an in-window modal `Surface` scrim inside `SettingsScreenContent`, avoiding Robolectric `Dialog` window `AppNotIdleException` in `PartBApiKeysTest`.
 - `runner.py`: added Ubuntu-sources fallback for `apt-get update` in `_ensure_qemu_arm64_runtime` so broken 3rd-party apt repos (e.g. `packages.microsoft.com` 403 on GitHub Actions) do not block `qemu-user-static` installation.
+
+## 2026-12-14T12:42:00Z B5, B6, and B7 completion
+- **B5 (Auto-run safety)**:
+  - Added `FREEAPI` to `agentcfg._SECRET_NAME` and `set -g update-environment ''` in `terminal.tmux_conf_text()` so neither `FREEAPI_CONFIG_JSON`, `GITHUB_PAT`, nor provider keys can leak into agent shells.
+  - Wired `agentcfg.backup_workspace` into `runner.AgentSessionManager.open_chat` before `proj.tgz` extraction over non-empty workspaces, and into `TeamSync.sync` before writing `.conflict-*` files.
+  - Expanded `test_part_b_safety.py` to test `DataStore.purge_account` refusal on `ReleaseStore`, secret-free `opencode` + `terminal` env and workdir/home trees, and workspace backup before `open_chat` overwrite.
+- **B6 (README)**:
+  - Updated `README.md` with step-by-step instructions and direct links for all 15 supported API-key providers, what to do when free limits run out, OpenCode/FreeLLMAPI failover, auto-run safety, and team sharing.
+- **B7 (Team sharing across concurrent runtimes)**:
+  - Added `snap.safe_extract_new_only` for non-clobbering conversation merges.
+  - Wired `TeamSync` (`team.shared` project files + `team.presence` heartbeat/peers) and `team.state` (shared `auth.tgz` / `conv.tgz`) into `termstate.open_terminal_session` and `TerminalPersistence`, plus `/api/v1/term/persist` peer refresh and `teammate`/`runtime_id` in `SessionInitReq`.
+  - Updated Android (`AgentApiClient`, `LocalCacheStore`, `AgentViewModel`, `TerminalScreen`, `HomeAndSettingsScreens`) to pass teammate nickname, poll active peers, display `Active teammates: ...` in Terminal & Settings, and show conflict notices when both copies are kept.
+  - Added end-to-end two-runtime concurrent save + 3rd runtime restore + active peers test in `test_part_b_teamsync.py`, plus `TerminalApiClientTest` and `TerminalScreenUiTest` coverage.

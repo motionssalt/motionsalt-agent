@@ -422,6 +422,22 @@ fun TerminalScreenContent(
                     )
                 }
 
+                val activePeers = ui.termSessionStatus?.peers.orEmpty()
+                if (activePeers.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Active teammates: ${activePeers.joinToString(", ") { it.who }}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
+                }
                 if (ui.transfers.isNotEmpty()) {
                     TransfersProgressStrip(
                         transfers = ui.transfers,

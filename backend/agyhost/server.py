@@ -320,8 +320,11 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
         tm = _need_term()
         log.add_secret(req.github_pat.strip())
         try:
-            return await open_terminal_session(manager, req.github_pat, req.account_id, req.data_repo, tm.cwd,
-                                               log=log.note, run_without_asking=req.run_without_asking, agent=req.agent)
+            return await open_terminal_session(
+                manager, req.github_pat, req.account_id, req.data_repo, tm.cwd,
+                log=log.note, run_without_asking=req.run_without_asking, agent=req.agent,
+                teammate=req.teammate, runtime_id=req.runtime_id,
+            )
         except PublicRepoRefused as e:
             raise HTTPException(status_code=400, detail=str(e))
         except GitHubError as e:
@@ -392,17 +395,24 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
         return flm.status()
 
     @app.get("/api/v1/term/persist")
-    async def term_persist_status():
+    async def term_persist_status(refresh: bool = False):
         st = getattr(manager, "term_state", None)
-        return st.status() if st else {"restored": {}, "last_saved": {}, "last_error": "", "has_credentials": False,
-                                       "workdir": _need_term().cwd, "enabled": False}
+        if st is None:
+            return {"restored": {}, "last_saved": {}, "last_error": "", "has_credentials": False,
+                    "workdir": _need_term().cwd, "enabled": False, "peers": [], "conflicts": [], "sync_rev": 0}
+        try:
+            await st.refresh_peers(min_age=0.0 if refresh else 8.0)
+        except Exception:  # noqa: BLE001
+            pass
+        return st.status()
 
     @app.post("/api/v1/term/persist/save")
     async def term_persist_save():
         st = getattr(manager, "term_state", None)
         if not st:
             raise HTTPException(status_code=409, detail="No account session yet. Open the terminal from the app first.")
-        return {"ok": True, "saved": await st.save(force=True)}
+        saved = await st.save(force=True)
+        return {"ok": True, "saved": saved, "status": st.status()}
 
     # -- files in the working folder ----------------------------------------------------------
     @app.post("/api/v1/term/upload")

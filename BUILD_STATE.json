@@ -110,8 +110,8 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T11:20:30Z",
-  "last_session_note": "Started opencode_round (Part A local-first smoothness, Part B auto-run, API keys, FreeLLMAPI, OpenCode, multi-runtime sharing).",
+  "last_updated": "2026-12-14T12:41:00Z",
+  "last_session_note": "Completed B5 safety backups & tests, B6 README, B7 team sync & active teammates UI, and fixed B4 CI issues.",
   "fix_round_1": {
     "status": "completed",
     "current_item": null,
@@ -288,7 +288,7 @@
   "opencode_round": {
     "status": "in_progress",
     "started_at": "2026-12-14T11:20:30Z",
-    "current_item": "B5",
+    "current_item": "verification",
     "queue": [
       {
         "id": "A1",
@@ -359,20 +359,20 @@
       {
         "id": "B5",
         "title": "Auto-run safety: no PAT/provider keys in agent env or workdir, workspace backup before restore/overwrite, agent cannot delete data repo releases",
-        "status": "in_progress",
-        "notes": "scrub_env on agent env + backup_workspace helper done; release-deletion guard pending."
+        "status": "done",
+        "notes": "Scrubbed env (including FREEAPI_CONFIG_JSON & tmux update-environment), workspace backup before restore/overwrite in both runner.open_chat and teamsync/termstate, and ReleaseStore/DataStore deletion block verified in test_part_b_safety.py."
       },
       {
         "id": "B6",
         "title": "README: getting each API key and what to do when free limits run out",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Updated README.md with setup instructions, links and free-tier notes for all 15 supported API-key providers, failover and rate-limit recovery guidance, auto-run safety, and team sharing behavior."
       },
       {
         "id": "B7",
         "title": "Team sharing across concurrent Colab runtimes: conflict-safe save/merge, active teammates display, latest restore, two-runtime CI test",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Wired TeamSync + team.state shared logins/settings/conversations + team.presence into termstate.py, server.py, AgentApiClient.kt, LocalCacheStore.kt, AgentViewModel.kt, TerminalScreen.kt, and HomeAndSettingsScreens.kt; verified end-to-end two-runtime concurrent save + 3rd runtime restore + active peers in test_part_b_teamsync.py and Android UI/client tests."
       }
     ],
     "decisions": [
@@ -400,6 +400,11 @@
         "t": "2026-12-14T12:35:00Z",
         "decision": "Configure opencode.json outside workdir (OPENCODE_CONFIG=~/.config/opencode/opencode.json) with tool_call=true on model freellm/auto, and include ~/.local/{share,state}/opencode in terminal_conversation_files.",
         "reason": "OpenCode v2.5.1 requires tool_call=true on custom OpenAI-compatible models to emit edit/write/shell tool calls, uses tool name 'shell' (not 'bash'), and stores opencode.db under ~/.local/share/opencode; keeping opencode.json out of workdir prevents workspace clutter and config leaks."
+      },
+      {
+        "t": "2026-12-14T12:41:00Z",
+        "decision": "Share team logins, settings, and conversations via team.state alongside TeamSync project files (team.shared) and team.presence when open_terminal_session runs, while keeping direct TerminalPersistence(..., team_sync=False) isolated for per-account unit tests.",
+        "reason": "Teammates use separate Google accounts/phones for Colab so their local account_id values differ, yet B7 requires logins, settings, keys, conversations, and project files to be shared through the data repo without losing concurrent work."
       }
     ],
     "known_issues": []

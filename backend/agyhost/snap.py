@@ -154,6 +154,31 @@ def safe_extract(tgz_path, dest):
     return n
 
 
+def safe_extract_new_only(tgz_path, dest):
+    """Extract only files that do not already exist at dest (merges concurrent additions without clobbering)."""
+    dest = Path(dest).resolve()
+    dest.mkdir(parents=True, exist_ok=True)
+    n = 0
+    with tarfile.open(tgz_path, "r:gz") as tf:
+        for m in tf:
+            if not (m.isfile() or m.isdir()):
+                continue
+            target = (dest / m.name).resolve()
+            if not str(target).startswith(str(dest) + os.sep) and target != dest:
+                raise ValueError("unsafe path in archive: " + m.name)
+            if m.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            if target.exists():
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tf.extractfile(m) as src, open(target, "wb") as dst:
+                dst.write(src.read())
+            os.chmod(target, 0o600 if "oauth" in m.name or "token" in m.name else (m.mode & 0o777) or 0o644)
+            n += 1
+    return n
+
+
 # ---- terminal mode: everything the interactive agy keeps -----------------------------------------
 STATE_SKIP_DIRS = {"builtin", "log", "logs", "crashes", "updater", "cache", "tmp", "plugins", "node_modules", ".cache"}
 CONV_MAX_FILE = 200 * 1024 * 1024

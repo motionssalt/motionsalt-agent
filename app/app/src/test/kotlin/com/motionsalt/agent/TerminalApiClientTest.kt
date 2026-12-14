@@ -27,7 +27,7 @@ class TerminalApiClientTest {
                 return@createContext
             }
             val (code, bytes) = when {
-                ex.requestURI.path == "/api/v1/term/session" -> 200 to """{"ok":true,"restored":{"auth":2,"conv":1,"work":3},"last_saved":{"auth":1700000000},"last_error":"","has_credentials":true,"workdir":"/content/work"}""".toByteArray()
+                ex.requestURI.path == "/api/v1/term/session" -> 200 to """{"ok":true,"restored":{"auth":2,"conv":1,"work":3},"last_saved":{"auth":1700000000},"last_error":"","has_credentials":true,"workdir":"/content/work","sync_rev":4,"teammate":"Victor","peers":[{"runtime":"rt2","who":"Sarah","status":"active","last_seen":1700000010}],"conflicts":["app.py.conflict-sarah-r4"]}""".toByteArray()
                 ex.requestURI.path == "/api/v1/term/upload" -> 200 to """{"ok":true,"path":"/content/work/uploads/hello.txt","name":"hello.txt","size":5,"typed":true}""".toByteArray()
                 ex.requestURI.path == "/api/v1/term/files" -> 200 to """{"root":"/content/work","path":"","items":[{"name":"uploads","dir":true,"size":0,"mtime":10,"path":"uploads"},{"name":"out.txt","dir":false,"size":4,"mtime":11,"path":"out.txt"}]}""".toByteArray()
                 ex.requestURI.path == "/api/v1/term/files/download" -> 200 to "DATA".toByteArray()
@@ -47,6 +47,10 @@ class TerminalApiClientTest {
             assertTrue(sess.hasCredentials)
             assertEquals(2, sess.restored["auth"])
             assertEquals("/content/work", sess.workdir)
+            assertEquals(4, sess.syncRev)
+            assertEquals("Victor", sess.teammate)
+            assertEquals(listOf("Sarah"), sess.peers.map { it.who })
+            assertEquals(listOf("app.py.conflict-sarah-r4"), sess.conflicts)
 
             val up = client.uploadTerminalFile("hello.txt", "hello".toByteArray(), "text/plain", typePath = true)
             assertEquals("POST /api/v1/term/upload?type=true", lastMethodPath)

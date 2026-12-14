@@ -63,7 +63,7 @@ def agy_argv(agy_bin: str, run_without_asking: bool = True, help_text: str = "")
 
 
 # ---- B5: what the agent must never see -----------------------------------------------------------
-_SECRET_NAME = re.compile(r"(^|_)(GITHUB|GH)(_|$)|PAT$|TOKEN|SECRET|API_?KEY|PASSWORD|FREELLM", re.I)
+_SECRET_NAME = re.compile(r"(^|_)(GITHUB|GH)(_|$)|PAT$|TOKEN|SECRET|API_?KEY|PASSWORD|FREELLM|FREEAPI", re.I)
 _PROVIDER_VARS = {"GOOGLE_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY",
                   "ANTHROPIC_API_KEY", "MOTIONSALT_PAT", "GIT_ASKPASS"}
 # variables agy itself needs to find its own (file) credentials

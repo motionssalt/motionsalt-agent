@@ -257,12 +257,29 @@ class LocalCacheStore(private val rootDir: File) {
         status.restored.forEach { (k, v) -> rest.put(k, v) }
         val saved = JSONObject()
         status.lastSaved.forEach { (k, v) -> saved.put(k, v) }
+        val peersArr = JSONArray()
+        status.peers.forEach { peer ->
+            peersArr.put(
+                JSONObject()
+                    .put("runtime", peer.runtime)
+                    .put("who", peer.who)
+                    .put("status", peer.status)
+                    .put("last_seen", peer.lastSeenSec),
+            )
+        }
+        val confArr = JSONArray()
+        status.conflicts.forEach { confArr.put(it) }
         val payload = JSONObject()
             .put("restored", rest)
             .put("last_saved", saved)
             .put("last_error", status.lastError)
             .put("has_credentials", status.hasCredentials)
             .put("workdir", status.workdir)
+            .put("agent", status.agent)
+            .put("peers", peersArr)
+            .put("conflicts", confArr)
+            .put("sync_rev", status.syncRev)
+            .put("teammate", status.teammate)
         writeJsonEnvelope(File(accountDir(accountId), "term_settings.json"), nowMs, payload)
     }
 
@@ -272,6 +289,22 @@ class LocalCacheStore(private val rootDir: File) {
         val restored = restObj.keys().asSequence().associateWith { restObj.optInt(it, 0) }
         val savedObj = obj.optJSONObject("last_saved") ?: JSONObject()
         val lastSaved = savedObj.keys().asSequence().associateWith { savedObj.optLong(it, 0L) }
+        val peersArr = obj.optJSONArray("peers") ?: JSONArray()
+        val peers = (0 until peersArr.length()).mapNotNull { i ->
+            val o = peersArr.optJSONObject(i) ?: return@mapNotNull null
+            val who = o.optString("who").ifBlank { o.optString("runtime") }
+            if (who.isBlank()) return@mapNotNull null
+            ActivePeer(
+                runtime = o.optString("runtime"),
+                who = who,
+                status = o.optString("status", "active"),
+                lastSeenSec = o.optLong("last_seen", 0L),
+            )
+        }
+        val confArr = obj.optJSONArray("conflicts") ?: JSONArray()
+        val conflicts = (0 until confArr.length()).mapNotNull { i ->
+            confArr.optString(i).takeIf { it.isNotBlank() }
+        }
         return CachedValue(
             TerminalSessionResult(
                 restored = restored,
@@ -279,6 +312,11 @@ class LocalCacheStore(private val rootDir: File) {
                 lastError = obj.optString("last_error"),
                 hasCredentials = obj.optBoolean("has_credentials", false),
                 workdir = obj.optString("workdir"),
+                agent = obj.optString("agent", "agy").ifBlank { "agy" },
+                peers = peers,
+                conflicts = conflicts,
+                syncRev = obj.optInt("sync_rev", 0),
+                teammate = obj.optString("teammate"),
             ),
             ts,
         )

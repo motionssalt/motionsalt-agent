@@ -298,6 +298,7 @@ def tmux_conf_text() -> str:
         "set -ga terminal-overrides ',xterm-256color:Tc'",
         "set -g window-size latest",
         "set -g remain-on-exit off",
+        "set -g update-environment ''",
         "set -g allow-passthrough on",
         "set -ga terminal-features '*:hyperlinks'",
         "",

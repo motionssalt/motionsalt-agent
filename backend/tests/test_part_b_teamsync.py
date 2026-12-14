@@ -88,3 +88,110 @@ def test_presence_shows_other_active_people(tmp_path):
     assert a.peers() == []
     b.heartbeat(); assert [p["who"] for p in a.peers()] == ["Bob"]
     b.leave(); assert a.peers() == []
+
+
+def test_two_live_runtimes_share_state_presence_and_lose_nothing_end_to_end(tmp_path):
+    """End-to-end B7 test across two simulated Colab runtimes via FastAPI routes + 3rd runtime restore."""
+    import os
+    from fastapi.testclient import TestClient
+    from agyhost import teamkeys, terminal
+    from agyhost.runner import AgentSessionManager
+    from agyhost.server import create_app
+    from tests.test_term_state_files import fake_runtime
+
+    rs = FakeGitHubStore()
+    pat = "github_pat_team_secret"
+    # Pre-seed team.keys so both runtimes receive shared provider keys
+    teamkeys.save_team_keys(rs, {"groq": teamkeys.KeyRecord("groq", "gsk_team_shared", 100)})
+
+    def mk_runtime(tag: str):
+        base = tmp_path / tag
+        base.mkdir(parents=True, exist_ok=True)
+        mgr = AgentSessionManager(
+            agy_bin="/bin/true",
+            home_dir=base / "home",
+            workspaces_root=base / "ws",
+            store_factory=lambda tok, repo: rs,
+        )
+        tm = terminal.TerminalManager(
+            lambda: [sys.executable, str(Path(__file__).with_name("fake_tui.py"))],
+            lambda: {"PATH": os.environ["PATH"], "HOME": str(base / "home")},
+            str(base / "work"),
+            state_dir=str(base / "state"),
+            use_tmux=False,
+        )
+        mgr.terminal = tm
+        return TestClient(create_app(mgr, "tok-" + tag, "sid-" + tag, terminal=tm)), mgr, tm, {"Authorization": f"Bearer tok-{tag}"}
+
+    c1, mgr1, tm1, h1 = mk_runtime("rt1")
+    c2, mgr2, tm2, h2 = mk_runtime("rt2")
+    with c1:
+        r1 = c1.post("/api/v1/term/session", headers=h1, json={
+            "github_pat": pat, "account_id": "acct-victor", "teammate": "Victor",
+            "data_repo": "motionssalt/motionsalt-agent-data", "agent": "opencode",
+        })
+        assert r1.status_code == 200
+        assert mgr1.provider_keys.get("groq") == "gsk_team_shared"
+        fake_runtime(mgr1.home_dir, "team-login")
+        # Add an OpenCode session file too
+        oc_sess = mgr1.home_dir / ".local" / "share" / "opencode" / "storage" / "session"
+        oc_sess.mkdir(parents=True, exist_ok=True)
+        (oc_sess / "s1.json").write_text('{"id":"s1"}')
+        Path(tm1.cwd, "app.py").write_text("base\n")
+        Path(tm1.cwd, "notes.txt").write_text("from-r1\n")
+        s1 = c1.post("/api/v1/term/persist/save", headers=h1)
+        assert s1.status_code == 200 and s1.json()["saved"]["auth"] == "saved"
+
+        with c2:
+            # Second teammate has their own phone Colab account_id, same private data repo
+            r2 = c2.post("/api/v1/term/session", headers=h2, json={
+                "github_pat": pat, "account_id": "acct-sarah", "teammate": "Sarah",
+                "data_repo": "motionssalt/motionsalt-agent-data", "agent": "opencode",
+            })
+            assert r2.status_code == 200
+            j2 = r2.json()
+            assert j2["restored"]["auth"] >= 3 and j2["restored"]["work"] >= 2
+            assert "rt-team-login" in (mgr2.home_dir / ".gemini/antigravity-cli/antigravity-oauth-token").read_text()
+            assert (mgr2.home_dir / ".local/share/opencode/storage/session/s1.json").is_file()
+            assert Path(tm2.cwd, "app.py").read_text() == "base\n"
+            assert mgr2.provider_keys.get("groq") == "gsk_team_shared"
+
+            # Both runtimes see each other as active teammates
+            p1 = c1.get("/api/v1/term/persist", headers=h1, params={"refresh": "true"}).json()
+            p2 = c2.get("/api/v1/term/persist", headers=h2, params={"refresh": "true"}).json()
+            assert any(p["who"] == "Sarah" for p in p1["peers"])
+            assert any(p["who"] == "Victor" for p in p2["peers"])
+
+            # Concurrent edits on both runtimes: same file differently + one unique file each
+            Path(tm1.cwd, "app.py").write_text("victor-edit\n")
+            Path(tm1.cwd, "victor_only.txt").write_text("V")
+            Path(tm2.cwd, "app.py").write_text("sarah-edit\n")
+            Path(tm2.cwd, "sarah_only.txt").write_text("S")
+
+            assert c1.post("/api/v1/term/persist/save", headers=h1).status_code == 200
+            sv2 = c2.post("/api/v1/term/persist/save", headers=h2).json()
+            assert sv2["status"]["conflicts"]  # conflict copy reported to UI
+            assert c1.post("/api/v1/term/persist/save", headers=h1).status_code == 200
+            assert c2.post("/api/v1/term/persist/save", headers=h2).status_code == 200
+
+            for workdir in (tm1.cwd, tm2.cwd):
+                assert Path(workdir, "victor_only.txt").read_text() == "V"
+                assert Path(workdir, "sarah_only.txt").read_text() == "S"
+                app_variants = {p.read_text() for p in Path(workdir).glob("app.py*")}
+                assert app_variants == {"victor-edit\n", "sarah-edit\n"}
+
+    # After c1 closes/stops, c3 restores latest state and c1 is no longer active
+    import asyncio
+    asyncio.run(mgr1.term_state.stop(final_save=False))
+    c3, mgr3, tm3, h3 = mk_runtime("rt3")
+    with c3:
+        r3 = c3.post("/api/v1/term/session", headers=h3, json={
+            "github_pat": pat, "account_id": "acct-cy", "teammate": "Cy",
+            "data_repo": "motionssalt/motionsalt-agent-data",
+        })
+        assert r3.status_code == 200
+        j3 = r3.json()
+        assert Path(tm3.cwd, "victor_only.txt").read_text() == "V"
+        assert Path(tm3.cwd, "sarah_only.txt").read_text() == "S"
+        assert {p.read_text() for p in Path(tm3.cwd).glob("app.py*")} == {"victor-edit\n", "sarah-edit\n"}
+        assert not any(p["who"] == "Victor" for p in j3["peers"])
