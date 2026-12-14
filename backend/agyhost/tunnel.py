@@ -270,14 +270,21 @@ class _Child:
 
 def _public_dns(host, timeout=3):
     """A records via 1.1.1.1 / 8.8.8.8 (UDP), independent of the local resolver and its caches."""
-    qname = b"".join(bytes([len(p)]) + p.encode("ascii") for p in host.split("."))
-    query = struct.pack(">HHHHHH", 0x4d53, 0x0100, 1, 0, 0, 0) + qname + b"\x00\x00\x01\x00\x01"
+    return _public_dns_probe(host, timeout=timeout)[1]
+
+
+def _public_dns_probe(name, timeout=3.0):
+    """Return (responded_server, ips). Distinguishes NXDOMAIN (responded=True, ips=[]) from UDP blocked."""
+    labels = b"".join(bytes([len(p)]) + p.encode("ascii") for p in name.rstrip(".").split("."))
+    query = os.urandom(2) + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" + labels + b"\x00\x00\x01\x00\x01"
+    responded = False
     for server in ("1.1.1.1", "8.8.8.8"):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.settimeout(timeout)
         try:
             s.sendto(query, (server, 53))
             data, _ = s.recvfrom(1024)
+            responded = True
         except OSError:
             continue
         finally:
@@ -305,29 +312,12 @@ def _public_dns(host, timeout=3):
         except (IndexError, struct.error):
             continue
         if ips:
-            return ips
-    return []
+            return True, ips
+    return responded, []
 
 
-def _get(url, timeout, headers=None):
-    """GET `url` (no credentials unless `headers` has them). Returns (status, body_text, route)."""
-    parts = urllib.parse.urlsplit(url)
-    path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
-    hdrs = {"User-Agent": _UA, "Accept": "application/json", **(headers or {})}
-    req = urllib.request.Request(url, headers=hdrs)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as r:
-            return r.status, r.read(4096).decode("utf-8", "replace"), "system"
-    except urllib.error.HTTPError as exc:
-        return exc.code, exc.read(4096).decode("utf-8", "replace"), "system"
-    except (urllib.error.URLError, OSError) as exc:
-        reason = getattr(exc, "reason", exc)
-        if not isinstance(reason, socket.gaierror):
-            raise OSError(str(reason)) from exc
-    ips = _public_dns(parts.hostname)
-    if not ips:
-        raise OSError("name does not resolve yet")
-    sock = socket.create_connection((ips[0], parts.port or 443), timeout=timeout)
+def _get_via_ip(ip, parts, path, hdrs, timeout):
+    sock = socket.create_connection((ip, parts.port or 443), timeout=timeout)
     try:
         tls = ssl.create_default_context().wrap_socket(sock, server_hostname=parts.hostname)
         conn = http.client.HTTPSConnection(parts.hostname, timeout=timeout)
@@ -340,6 +330,36 @@ def _get(url, timeout, headers=None):
     except Exception:
         sock.close()
         raise
+
+
+def _get(url, timeout, headers=None):
+    """GET `url` (no credentials unless `headers` has them). Returns (status, body_text, route)."""
+    parts = urllib.parse.urlsplit(url)
+    path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
+    hdrs = {"User-Agent": _UA, "Accept": "application/json", **(headers or {})}
+    host = parts.hostname or ""
+    # Brand-new trycloudflare.com names may not resolve yet; querying 1.1.1.1/8.8.8.8 first
+    # avoids poisoning systemd-resolved's negative DNS cache before propagation finishes.
+    if parts.scheme == "https" and host.endswith(".trycloudflare.com"):
+        responded, ips = _public_dns_probe(host)
+        if ips:
+            return _get_via_ip(ips[0], parts, path, hdrs, timeout)
+        if responded:
+            raise OSError("name does not resolve yet")
+    req = urllib.request.Request(url, headers=hdrs)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as r:
+            return r.status, r.read(4096).decode("utf-8", "replace"), "system"
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read(4096).decode("utf-8", "replace"), "system"
+    except (urllib.error.URLError, OSError) as exc:
+        reason = getattr(exc, "reason", exc)
+        if not isinstance(reason, socket.gaierror):
+            raise OSError(str(reason)) from exc
+    ips = _public_dns(host)
+    if not ips:
+        raise OSError("name does not resolve yet")
+    return _get_via_ip(ips[0], parts, path, hdrs, timeout)
 
 
 def is_our_401(status, body):

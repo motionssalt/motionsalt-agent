@@ -39,49 +39,44 @@ def verify_authenticated_health(url: str, token: str, session_id: str, attempts:
         try:
             _verify_once(url, token, session_id)
             return
-        except urllib.error.URLError as exc:
+        except (urllib.error.URLError, OSError) as exc:
             if isinstance(exc, urllib.error.HTTPError):
                 raise
             last = exc
-            print(f"retry {i + 1}/{attempts}: {exc.reason}", flush=True)
+            print(f"retry {i + 1}/{attempts}: {getattr(exc, 'reason', exc)}", flush=True)
             time.sleep(5)
     raise AssertionError(f"tunnel hostname never became reachable: {last}")
 
 
 def _verify_once(url: str, token: str, session_id: str) -> None:
     health_url = url.rstrip("/") + "/api/v1/health"
-    # 1. Unauthenticated must fail with our 401 JSON
-    req_unauth = urllib.request.Request(health_url, headers={"User-Agent": "MotionSalt-Agent-Smoke/1"})
-    try:
-        with urllib.request.urlopen(req_unauth, timeout=15, context=ssl.create_default_context()) as r:
-            raise AssertionError(f"Expected 401 without token, got {r.status}")
-    except urllib.error.HTTPError as exc:
-        body = exc.read(4096).decode("utf-8", "replace")
-        assert tunnel.is_our_401(exc.code, body), f"Expected our 401, got {exc.code}: {body}"
+    # 1. Unauthenticated must fail with our 401 JSON (uses _public_dns fallback if system DNS lags)
+    status_u, body_u, route_u = tunnel._get(health_url, 15, headers={"User-Agent": "MotionSalt-Agent-Smoke/1"})
+    assert tunnel.is_our_401(status_u, body_u), f"Expected our 401 via {route_u}, got {status_u}: {body_u}"
 
     # 2. Authenticated must return 200 with ok=True and matching session_id
-    req_auth = urllib.request.Request(
+    status_a, body_a, route_a = tunnel._get(
         health_url,
-        headers={
-            "User-Agent": "MotionSalt-Agent-Smoke/1",
-            "Authorization": f"Bearer {token}",
-        },
+        15,
+        headers={"User-Agent": "MotionSalt-Agent-Smoke/1", "Authorization": f"Bearer {token}"},
     )
-    with urllib.request.urlopen(req_auth, timeout=15, context=ssl.create_default_context()) as r:
-        assert r.status == 200, f"Expected 200 with token, got {r.status}"
-        data = json.loads(r.read(4096).decode("utf-8", "replace"))
-        assert data.get("ok") is True, f"Unexpected health JSON: {data}"
-        assert data.get("session_id") == session_id, f"Session mismatch: {data}"
-    print(f"PASS authenticated health check via {url} (session_id={session_id})", flush=True)
+    assert status_a == 200, f"Expected 200 with token via {route_a}, got {status_a}: {body_a}"
+    data = json.loads(body_a)
+    assert data.get("ok") is True, f"Unexpected health JSON: {data}"
+    assert data.get("session_id") == session_id, f"Session mismatch: {data}"
+    print(f"PASS authenticated health check via {url} ({route_a}, session_id={session_id})", flush=True)
 
 
 def verify_terminal_through_tunnel(url: str, token: str, session_id: str) -> None:
     """Open the terminal WebSocket through the real public address, type, and read the program's answer."""
-    from websockets.sync.client import connect
     ok, problems = selfcheck.check_ws_with_retry(url, token, session_id, attempts=10, delay=4.0)
     assert ok, f"websocket probe failed through tunnel: {problems}"
     ws_url = url.rstrip("/").replace("https://", "wss://", 1).replace("http://", "ws://", 1)
-    with connect(f"{ws_url}/api/v1/term/ws?token={token}&cols=90&rows=30", open_timeout=30, close_timeout=3) as ws:
+    with selfcheck._ws_connect_with_dns_fallback(
+        f"{ws_url}/api/v1/term/ws?token={token}&cols=90&rows=30",
+        30,
+        {"User-Agent": "MotionSalt-Agent-Smoke/1"},
+    ) as ws:
         hello = json.loads(ws.recv(timeout=30))
         assert hello["t"] == "hello" and hello["alive"], hello
         got = b""

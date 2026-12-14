@@ -216,6 +216,41 @@ class TunnelTests(unittest.TestCase):
         self.assertIn("Connection closed by 1.2.3.4 port 443", card)
         self.assertNotIn(tok, card)
 
+    def test_trycloudflare_uses_public_dns_first_to_avoid_negative_cache(self):
+        from unittest import mock
+        from agyhost import selfcheck
+
+        calls = []
+        def fake_probe(host, timeout=3.0):
+            calls.append(("probe", host))
+            return True, ["198.51.100.1"]
+
+        def fake_via_ip(ip, parts, path, hdrs, timeout):
+            calls.append(("via_ip", ip, parts.hostname, path, hdrs.get("Authorization")))
+            return 200, '{"ok": true, "session_id": "s1"}', "public-dns"
+
+        with mock.patch.object(T, "_public_dns_probe", side_effect=fake_probe), \
+             mock.patch.object(T, "_get_via_ip", side_effect=fake_via_ip), \
+             mock.patch("urllib.request.urlopen", side_effect=AssertionError("system DNS must not be queried first")):
+            st, body = selfcheck._get("https://fresh-name.trycloudflare.com/api/v1/health", "tok", 5)
+        self.assertEqual(st, 200)
+        self.assertIn('"ok": true', body)
+        self.assertEqual(calls[0], ("probe", "fresh-name.trycloudflare.com"))
+        self.assertEqual(calls[1][0], "via_ip")
+
+    def test_selfcheck_falls_back_to_public_dns_on_gaierror(self):
+        import socket
+        import urllib.error
+        from unittest import mock
+        from agyhost import selfcheck
+
+        with mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError(socket.gaierror(-2, "Name or service not known"))), \
+             mock.patch.object(T, "_public_dns", return_value=["198.51.100.2"]), \
+             mock.patch.object(T, "_get_via_ip", return_value=(401, '{"error":{"code":"unauthorized"}}', "public-dns")):
+            st, body = selfcheck._get("https://some-tunnel.free.pinggy.net/api/v1/health", "tok", 5)
+        self.assertEqual(st, 401)
+        self.assertTrue(T.is_our_401(st, body))
+
 
 if __name__ == "__main__":
     unittest.main()

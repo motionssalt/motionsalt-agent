@@ -6,12 +6,13 @@ import urllib.request
 
 
 def _get(url, token, timeout):
-    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token, "User-Agent": "msa-selfcheck/1"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, r.read(4096).decode("utf-8", "replace")
-    except urllib.error.HTTPError as e:
-        return e.code, e.read(4096).decode("utf-8", "replace")
+    from . import tunnel
+    status, body, _route = tunnel._get(
+        url,
+        timeout,
+        headers={"Authorization": "Bearer " + token, "User-Agent": "msa-selfcheck/1"},
+    )
+    return status, body
 
 
 def check_backend(base_url, token, session_id, timeout=20):
@@ -77,16 +78,41 @@ def check_after_idle(base_url, token, session_id, idle=7.0, timeout=20, sleep=ti
     return ok, ([f"after {idle:.0f}s idle: {p}" for p in problems] if not ok else [])
 
 
+def _ws_connect_with_dns_fallback(full_ws_url, timeout, headers):
+    import socket
+    import urllib.parse
+    from websockets.sync.client import connect
+    from . import tunnel
+
+    parts = urllib.parse.urlsplit(full_ws_url)
+    host = parts.hostname or ""
+    if parts.scheme == "wss" and host.endswith(".trycloudflare.com"):
+        ips = tunnel._public_dns(host)
+        if ips:
+            sock = socket.create_connection((ips[0], parts.port or 443), timeout=timeout)
+            return connect(full_ws_url, sock=sock, open_timeout=timeout, close_timeout=3, additional_headers=headers)
+    try:
+        return connect(full_ws_url, open_timeout=timeout, close_timeout=3, additional_headers=headers)
+    except OSError as exc:
+        if not isinstance(exc, socket.gaierror) and "Name or service not known" not in str(exc):
+            raise
+        ips = tunnel._public_dns(host) if host else []
+        if not ips:
+            raise
+        sock = socket.create_connection((ips[0], parts.port or (443 if parts.scheme == "wss" else 80)), timeout=timeout)
+        return connect(full_ws_url, sock=sock, open_timeout=timeout, close_timeout=3, additional_headers=headers)
+
+
 def check_ws(base_url, token, session_id, timeout=15):
     """WebSocket upgrade through the same address the app will use. Returns (ok, problems)."""
     try:
-        from websockets.sync.client import connect
+        from websockets.sync.client import connect  # noqa: F401
     except Exception as e:  # noqa: BLE001
         return False, [f"websocket client unavailable: {e}"]
     ws_url = base_url.rstrip("/").replace("https://", "wss://", 1).replace("http://", "ws://", 1)
+    full_ws_url = f"{ws_url}/api/v1/term/ws?probe=1&token={token}"
     try:
-        with connect(f"{ws_url}/api/v1/term/ws?probe=1&token={token}", open_timeout=timeout, close_timeout=3,
-                     additional_headers={"User-Agent": "msa-selfcheck/1"}) as ws:
+        with _ws_connect_with_dns_fallback(full_ws_url, timeout, {"User-Agent": "msa-selfcheck/1"}) as ws:
             import json as _json
             msg = _json.loads(ws.recv(timeout=timeout))
         if not msg.get("ok") or msg.get("session_id") != session_id:

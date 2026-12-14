@@ -203,6 +203,7 @@ def run(
     except Exception as exc:
         cf_err = str(exc)
 
+    using_default_opener = opener is None
     opener = opener or tunnel.open_tunnel
     probe = probe or probe_network
     display_card(pairing_card.progress_card(3, time.monotonic() - t0))
@@ -222,8 +223,19 @@ def run(
                 prior = f" (previous: {'; '.join(last_failures[-2:])})" if last_failures else ""
                 display_card(pairing_card.progress_card(3, time.monotonic() - t0, note=f"Trying {prov} ({att}/{of}){prior}..."))
 
-        tun = opener(
-            port,
+        def _verify_ready(url, *, timeout=60, alive=lambda: True):
+            ok_pub, why = tunnel.check_public(url, timeout=timeout, alive=alive)
+            if not ok_pub:
+                return False, why
+            ok_b, probs_b = selfcheck.check_backend_with_retry(url, token, session_id, attempts=3, delay=2.0)
+            if not ok_b:
+                return False, "; ".join(probs_b)
+            ok_w, probs_w = selfcheck.check_ws_with_retry(url, token, session_id, attempts=2, delay=2.0)
+            if not ok_w:
+                return False, "; ".join(probs_w)
+            return True, why
+
+        open_kw = dict(
             binary=cf_bin,
             binary_error=cf_err,
             timeouts=timeouts,
@@ -231,6 +243,9 @@ def run(
             registry=registry,
             on_status=_on_status,
         )
+        if using_default_opener:
+            open_kw["verify"] = _verify_ready
+        tun = opener(port, **open_kw)
         current["tunnel"] = tun
         display_card(pairing_card.progress_card(3, time.monotonic() - t0, note="Checking the public address..."))
         ok, problems = selfcheck.check_backend_with_retry(tun.url, token, session_id, attempts=public_attempts, delay=public_delay)
