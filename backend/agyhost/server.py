@@ -292,7 +292,6 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
             raise HTTPException(status_code=503, detail="Terminal mode is not enabled on this host.")
         return terminal
 
-    @app.get("/api/v1/term/status")
     def _model_info() -> dict:
         from . import agentcfg
         flm = getattr(manager, "freellm", None)
@@ -316,6 +315,7 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
         hist = await asyncio.to_thread(tm.capture_history, lines)
         return {"lines": hist, "tmux": tm.uses_tmux}
 
+    @app.get("/api/v1/term/status")
     async def term_status():
         return {**_model_info(), **_need_term().status()}
 

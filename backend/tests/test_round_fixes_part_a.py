@@ -25,8 +25,8 @@ def test_a4_tmux_conf_enables_mouse_mode():
     assert "set -g history-limit 50000" in conf
 
 
-@pytest.mark.asyncio
-async def test_a4_tmux_capture_history_and_route(tmp_path):
+def test_a4_tmux_capture_history_and_route(tmp_path):
+    import asyncio
     if not terminal.find_tmux():
         pytest.skip("tmux not installed")
     sock = f"msa-hist-{tmp_path.name[:8]}"
@@ -38,16 +38,19 @@ async def test_a4_tmux_capture_history_and_route(tmp_path):
         use_tmux=True,
         tmux_socket=sock,
     )
+    async def _run():
+        try:
+            await tm.ensure(cols=80, rows=20)
+            await asyncio.sleep(0.6)
+            lines = tm.capture_history(lines=500)
+            joined = "\n".join(lines)
+            assert "LINE_1" in joined
+            assert "LINE_80" in joined
+            return True
+        finally:
+            pass
+    asyncio.run(_run())
     try:
-        await tm.ensure(cols=80, rows=20)
-        import asyncio
-        await asyncio.sleep(0.5)
-        lines = tm.capture_history(lines=500)
-        joined = "\n".join(lines)
-        assert "LINE_1" in joined
-        assert "LINE_80" in joined
-
-        # Verify HTTP endpoint
         mgr = SimpleNamespace(
             home_dir=tmp_path,
             selected_agent="agy",
@@ -57,14 +60,14 @@ async def test_a4_tmux_capture_history_and_route(tmp_path):
             provider_keys={},
         )
         app = create_app(mgr, "tok-a4", "sid-a4", terminal=tm)
-        client = TestClient(app)
-        resp = client.get("/api/v1/term/history?lines=500", headers={"Authorization": "Bearer tok-a4"})
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["tmux"] is True
-        assert any("LINE_80" in ln for ln in data["lines"])
+        with TestClient(app) as client:
+            resp = client.get("/api/v1/term/history?lines=500", headers={"Authorization": "Bearer tok-a4"})
+            assert resp.status_code == 200
+            data = resp.json()
+            assert data["tmux"] is True
+            assert any("LINE_80" in ln for ln in data["lines"])
     finally:
-        await tm.stop()
+        asyncio.run(tm.stop())
 
 
 # ---- A7: X-Routed-Via proxy + model reporting ----
