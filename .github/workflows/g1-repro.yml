@@ -1,0 +1,28 @@
+name: G1 Repro
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths: [ 'scripts/g1_repro.py', '.github/workflows/g1-repro.yml', 'backend/agyhost/**' ]
+jobs:
+  repro:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r backend/requirements.txt
+      - name: Repro
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DATA_PAT: ${{ secrets.DATA_PAT }}
+        run: |
+          set -o pipefail
+          python3 -u scripts/g1_repro.py 2>&1 | tee "$RUNNER_TEMP/g1.log" || status=$?
+          status=${status:-0}
+          bash scripts/ci_publish_log.sh "g1-repro-$GITHUB_RUN_ID" "$RUNNER_TEMP/g1.log" || true
+          exit $status
