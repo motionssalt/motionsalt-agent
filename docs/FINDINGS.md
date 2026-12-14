@@ -91,3 +91,6 @@ Decision: drive agy through **ACP** (structured tool_call/tool_call_update, sess
 
 ## 2026-12-14T01:35:31Z F2 verified
 - Android CI run [49192544029](https://github.com/motionssalt/motionsalt-agent/actions/runs/49192544029) passed the WebView callback, diagnostic redaction, and Compose Retry tests. Previous F1 CI evidence was also checked against raw tunnel logs and all 15 backend tests passed locally after installing the declared requirements (initial collection lacked FastAPI).
+
+## 2026-12-14T01:35:57Z F3 — Gate releases on packaged launcher artwork
+- The original Upscaler M mark was intentionally reused in the initial build. Retained the distinct Agent terminal-bubble/cursor/spark artwork already on main. The release now verifies compiled standard and round launcher references, foreground/background/monochrome artwork, and five fallback densities for each icon in all four signed APKs. The checker accepted the interim 1.0.9 package, and rejected both 1.0.7 and a deliberately mismatched foreground reference. Device-specific launcher theming/caching remains a phone check.

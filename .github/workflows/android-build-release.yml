@@ -6,6 +6,7 @@ on:
     paths:
       - 'app/**'
       - '.github/workflows/android-build-release.yml'
+      - 'scripts/verify_launcher_apk.py'
   workflow_dispatch:
     inputs:
       release:
@@ -120,6 +121,7 @@ jobs:
               echo "VERIFY FAILED"
               exit 1
             fi
+            python3 ../scripts/verify_launcher_apk.py "$ANDROID_HOME/build-tools/37.0.0/aapt2" "$asset" app/src/main/res
           done
       - name: Publish immutable release
         env:

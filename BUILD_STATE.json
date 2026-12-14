@@ -83,6 +83,11 @@
       "t": "2026-12-14T01:32:06Z",
       "decision": "Keep the existing Colab layout fix and use typed WebView diagnostics and in-place retry.",
       "reason": "The intermittent header-only behavior cannot be confirmed from screenshots alone; retain the active profile, avoid a disruptive automatic reload, and never log URLs or console payloads."
+    },
+    {
+      "t": "2026-12-14T01:35:57Z",
+      "decision": "Keep the existing distinct Agent artwork and verify the signed package before publishing.",
+      "reason": "The deployed interim design has the requested adaptive and monochrome variants; per-APK verification catches stale or omitted resources without another redesign."
     }
   ],
   "known_issues": [
@@ -100,8 +105,8 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T01:35:31Z",
-  "last_session_note": "F2 verified in Android CI; validating the distinct Agent icon in all signed APK variants.",
+  "last_updated": "2026-12-14T01:35:57Z",
+  "last_session_note": "F2 verified; publishing signed APKs with F3 resource validation in CI.",
   "fix_round_1": {
     "status": "in_progress",
     "current_item": "F3",
@@ -123,7 +128,7 @@
         "id": "F3",
         "title": "App icon",
         "status": "in_progress",
-        "notes": ""
+        "notes": "The original build reused the Upscaler M mark. The branch already includes the original Agent terminal bubble, cursor and spark, so kept that design. Added a release gate inspecting compiled APK launcher manifest mappings, vectors and ten density resources per ABI."
       }
     ]
   }

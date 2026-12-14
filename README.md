@@ -6,7 +6,7 @@ A native Android chat front end (Kotlin + Jetpack Compose) for Google's official
 
 ## 1. Install the Android App
 
-1. Open [GitHub Releases](https://github.com/motionssalt/motionsalt-agent/releases) and download an APK from the latest release (`app-v1.0.9` or newer):
+1. Open [GitHub Releases](https://github.com/motionssalt/motionsalt-agent/releases) and download an APK from the latest release:
    - **`MOTIONSALT-Agent-*-arm64-v8a.apk`** — recommended for most modern Android phones (smaller download).
    - **`MOTIONSALT-Agent-*-universal.apk`** — works on all supported CPU architectures (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
 2. Requires **Android 8.0 (API 26)** or newer.
@@ -39,6 +39,7 @@ Create a dedicated fine-grained PAT restricted **only** to your private data rep
 3. **Launch Colab**:
    - Tap your account card to open [`notebooks/MotionSalt_Agent_App.ipynb`](notebooks/MotionSalt_Agent_App.ipynb) inside the embedded browser.
    - Tap the play button on the Colab cell. Wait ~30 seconds for `agy` and the secure tunnel to start.
+   - If the browser shows a page-load error, tap **Retry**. If the notebook reports a tunnel error instead, its card lists the attempted providers and failure reasons.
    - When the **Connected** pairing card appears (`MSA1.` code), the app connects automatically (or tap **Continue to App**, or paste the `MSA1.` code manually in **Connect with MSA1 code**).
 4. **One-time Antigravity sign-in**:
    - On first use for an account, the chat screen shows **Sign in to Antigravity**.
