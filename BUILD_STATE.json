@@ -105,7 +105,7 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T01:40:12Z",
+  "last_updated": "2026-12-14T01:49:46Z",
   "last_session_note": "Fix round 1 complete: published and independently verified app-v1.0.12 across four signed APKs.",
   "fix_round_1": {
     "status": "completed",
@@ -133,5 +133,37 @@
     ],
     "completed_at": "2026-12-14T01:40:12Z",
     "release_run": "https://github.com/motionssalt/motionsalt-agent/actions/runs/49192774993"
+  },
+  "fix_round_2": {
+    "status": "in_progress",
+    "current_item": "G0",
+    "started_at": "2026-12-14T01:49:46Z",
+    "queue": [
+      {
+        "id": "G0",
+        "title": "Earlier items (tunnel 429, Colab cell render, icon)",
+        "status": "in_progress",
+        "notes": ""
+      },
+      {
+        "id": "G1",
+        "title": "Backend requests fail through tunnel (blocker)",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "G2",
+        "title": "Antigravity sign-in flow",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "G3",
+        "title": "Way back to chats",
+        "status": "pending",
+        "notes": ""
+      }
+    ],
+    "decisions": []
   }
 }
