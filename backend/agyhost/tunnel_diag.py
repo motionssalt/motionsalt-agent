@@ -22,8 +22,8 @@ KINDS = (RATE_LIMITED, NETWORK_BLOCKED, UDP_QUIC_BLOCKED, BINARY_INVALID, NO_URL
          URL_UNREACHABLE, UNKNOWN)
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07")
-_CODE = re.compile(r"MSU1\.[A-Za-z0-9_\-=%]+")
-_BEARER = re.compile(r"(?i)(bearer\s+|token=|x-upscaler-token:\s*)[A-Za-z0-9_\-\.=]{8,}")
+_CODE = re.compile(r"(?:MSU1|MSA1)\.[A-Za-z0-9_\-=%]+")
+_BEARER = re.compile(r"(?i)(bearer\s+|token=|x-(?:upscaler|agent)-token:\s*)[A-Za-z0-9_\-\.=]{8,}")
 MAX_LINE = 400
 
 
@@ -43,7 +43,7 @@ class Redactor:
         text = _ANSI.sub("", str(text))
         for s in self._secrets:
             text = text.replace(s, "[redacted]")
-        text = _CODE.sub("MSU1.[redacted]", text)
+        text = _CODE.sub("MSA1.[redacted]", text)
         text = _BEARER.sub(lambda m: m.group(1) + "[redacted]", text)
         return text
 
