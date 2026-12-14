@@ -20,12 +20,12 @@ class PairingException(message: String) : IllegalArgumentException(message)
 
 object Protocol {
     const val PREFIX = "MSA1."
-    private val CODE_RE = Regex("MSA1\.[A-Za-z0-9_\-]{8,}")
+    private val CODE_RE = Regex("MSA1\\.[A-Za-z0-9_\\-]{8,}")
 
     fun extractCode(rawText: String): String {
         val trimmed = rawText.trim()
         if (trimmed.isEmpty()) throw PairingException("Empty connection code")
-        val noWs = trimmed.replace(Regex("\s+"), "")
+        val noWs = trimmed.replace(Regex("\\s+"), "")
         for (candidate in listOf(trimmed, noWs)) {
             val match = CODE_RE.find(candidate)
             if (match != null) return match.value

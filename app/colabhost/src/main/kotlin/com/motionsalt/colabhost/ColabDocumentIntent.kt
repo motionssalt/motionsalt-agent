@@ -9,7 +9,7 @@ internal fun colabDocumentIntent(accept: Array<String>?, multiple: Boolean): Int
         val type = value.trim().lowercase(Locale.ROOT)
         when {
             type.startsWith('.') -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(type.drop(1))
-            type.matches(Regex("(?:[a-z0-9.+_-]+|\*)/(?:[a-z0-9.+_-]+|\*)")) -> type
+            type.matches(Regex("(?:[a-z0-9.+_-]+|\\*)/(?:[a-z0-9.+_-]+|\\*)")) -> type
             else -> null
         }
     }.distinct()

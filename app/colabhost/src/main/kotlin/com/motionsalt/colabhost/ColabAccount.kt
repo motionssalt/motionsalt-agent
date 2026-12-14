@@ -167,7 +167,7 @@ class ColabAccountStore(
         private const val KEY_ACCOUNTS = "accounts_v1"
         fun profileNameFor(id: String): String = "msa_profile_${id.filter { it.isLetterOrDigit() }.take(24)}"
         fun sanitizeNickname(raw: String, indexFallback: Int): String {
-            val cleaned = raw.replace(Regex("[\r\n\t]+"), " ").trim().take(40)
+            val cleaned = raw.replace(Regex("[\\r\\n\\t]+"), " ").trim().take(40)
             return cleaned.ifBlank { "Account $indexFallback" }
         }
     }

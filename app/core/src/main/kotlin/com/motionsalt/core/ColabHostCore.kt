@@ -230,13 +230,13 @@ sealed interface ColabPageSignal {
 }
 
 object ColabCardAndStatusDetector {
-    private val CODE_REGEX = Regex("MSA1\.[A-Za-z0-9_-]{8,}")
+    private val CODE_REGEX = Regex("MSA1\\.[A-Za-z0-9_-]{8,}")
     private val CONNECTED_SECTION_REGEX = Regex(
-        """<section[^>]*class\s*=\s*["'][^"']*msa-card[^"']*["'][^>]*data-state\s*=\s*["']connected["'][^>]*>([\s\S]*?)</section>""",
+        """<section\b[^>]*class\s*=\s*["'][^"']*msa-card[^"']*["'][^>]*data-state\s*=\s*["']connected["'][^>]*>([\s\S]*?)</section>""",
         RegexOption.IGNORE_CASE,
     )
     private val STOPPED_SECTION_REGEX = Regex(
-        """<section[^>]*class\s*=\s*["'][^"']*msa-card[^"']*["'][^>]*data-state\s*=\s*["']stopped["'][^>]*>""",
+        """<section\b[^>]*class\s*=\s*["'][^"']*msa-card[^"']*["'][^>]*data-state\s*=\s*["']stopped["'][^>]*>""",
         RegexOption.IGNORE_CASE,
     )
     private val USAGE_LIMIT_PATTERNS = listOf(
@@ -279,8 +279,8 @@ object ColabCardAndStatusDetector {
         }
         if (isColabHost) {
             val plain = html
-                .replace(Regex("<script[\s\S]*?</script>", RegexOption.IGNORE_CASE), " ")
-                .replace(Regex("<style[\s\S]*?</style>", RegexOption.IGNORE_CASE), " ")
+                .replace(Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), " ")
+                .replace(Regex("<style[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), " ")
                 .replace(Regex("<[^>]+>"), " ")
             signals += detectSignalsFromText(plain)
         }
@@ -288,7 +288,7 @@ object ColabCardAndStatusDetector {
     }
 
     fun detectSignalsFromText(rawText: String, reconnectButtonVisible: Boolean = false): List<ColabPageSignal> {
-        val cleaned = rawText.replace(Regex("\s+"), " ").trim()
+        val cleaned = rawText.replace(Regex("\\s+"), " ").trim()
         val lower = cleaned.lowercase()
         val out = ArrayList<ColabPageSignal>()
         for (pattern in USAGE_LIMIT_PATTERNS) {
