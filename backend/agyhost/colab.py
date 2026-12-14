@@ -11,11 +11,16 @@ import uuid
 
 import uvicorn
 
-from . import auth, connection, diaglog, pairing_card, selfcheck, tunnel, tunnel_bin
+from . import auth, connection, diaglog, pairing_card, selfcheck, statuspanel, tunnel, tunnel_bin
 from .runner import AgentSessionManager, ensure_agy_installed
 from .server import create_app
 from .supervisor import Supervisor
 from .tunnel_diag import Redactor, TunnelFailure, format_probe, probe_network
+
+
+# cloudflared keeps connections to this server in a pool for up to ~90s; uvicorn's default of 5s closes them
+# first, and the next request that reuses a closed one comes back as Cloudflare's "invalid or incomplete response".
+KEEP_ALIVE_S = 120
 
 
 def _free_port() -> int:
@@ -80,6 +85,11 @@ def run(
     agy_installer=None,
     manager_factory=None,
     supervisor_poll=2.0,
+    update_panel=None,
+    idle_recheck=7.0,
+    public_attempts=8,
+    public_delay=4.0,
+    panel_every=10.0,
 ):
     t0 = started or time.monotonic()
     work_dir = _usable_dir(str(state_dir))
@@ -104,7 +114,7 @@ def run(
 
     display_card(pairing_card.progress_card(2, time.monotonic() - t0))
     port = _free_port()
-    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", ws="websockets")
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="info", ws="websockets", timeout_keep_alive=KEEP_ALIVE_S)
     server = uvicorn.Server(config)
     holder = {"server": server, "thread": None}
 
@@ -138,12 +148,41 @@ def run(
         if stop_event.is_set():
             return
         log.note("web server is not running; restarting", "ERROR")
-        fresh = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", ws="websockets"))
+        fresh = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="info", ws="websockets", timeout_keep_alive=KEEP_ALIVE_S))
         if _start_server(fresh):
             app.state.restarts += 1
             log.note(f"web server restarted (restart #{app.state.restarts})")
         else:
             log.note("web server restart failed", "ERROR")
+
+    checks: list[str] = []
+    current = {"tunnel": None}
+
+    def _panel_text():
+        try:
+            return statuspanel.snapshot(holder=holder, port=port, tunnel=current.get("tunnel"), app=app, log=log,
+                                        checks=checks, redact=redact)
+        except Exception as exc:  # noqa: BLE001
+            return redact(f"status unavailable: {type(exc).__name__}: {exc}")
+
+    def _push_panel():
+        if update_panel is None:
+            return
+        try:
+            update_panel(pairing_card.panel_card(_panel_text()))
+        except Exception:  # noqa: BLE001
+            pass
+
+    ok_local, local_problems = selfcheck.check_local(port, token, session_id)
+    if not ok_local:
+        checks.append("FAIL local port: " + "; ".join(local_problems))
+        log.note("local self-check failed: " + "; ".join(local_problems), "ERROR")
+        display_card(pairing_card.failure_card("The agent host does not answer on this runtime", local_problems[0][:300], _panel_text(), redact=redact))
+        holder["server"].should_exit = True
+        return
+    checks.append("ok  local port answers (health, loopback)")
+    log.note("local self-check passed")
+    _push_panel()
 
     cf_bin, cf_err = None, None
     try:
@@ -154,7 +193,6 @@ def run(
     opener = opener or tunnel.open_tunnel
     probe = probe or probe_network
     display_card(pairing_card.progress_card(3, time.monotonic() - t0))
-    current = {"tunnel": None}
     sup = None
     last_failures: list[str] = []
     try:
@@ -181,15 +219,36 @@ def run(
             on_status=_on_status,
         )
         current["tunnel"] = tun
-        ok, problems = selfcheck.check_backend_with_retry(tun.url, token, session_id)
+        display_card(pairing_card.progress_card(3, time.monotonic() - t0, note="Checking the public address..."))
+        ok, problems = selfcheck.check_backend_with_retry(tun.url, token, session_id, attempts=public_attempts, delay=public_delay)
         if not ok:
+            checks.append("FAIL public address: " + "; ".join(problems))
             log.note("readiness check through tunnel failed: " + "; ".join(problems), "ERROR")
             raise RuntimeError("The tunnel opened but the agent host did not answer correctly: " + "; ".join(problems)[:240])
+        checks.append(f"ok  public address answers via {tun.provider}")
+        if idle_recheck:
+            display_card(pairing_card.progress_card(3, time.monotonic() - t0, note="Re-checking after a pause (catches stale connections)..."))
+            ok, problems = selfcheck.check_after_idle(tun.url, token, session_id, idle=idle_recheck)
+            if not ok:
+                checks.append("FAIL " + "; ".join(problems))
+                log.note("idle re-check through tunnel failed: " + "; ".join(problems), "ERROR")
+                raise RuntimeError("The public address stopped answering after a pause: " + "; ".join(problems)[:240])
+            checks.append(f"ok  public address still answers after {idle_recheck:.0f}s idle")
         log.note(f"readiness check passed via {tun.provider}")
         code = connection.encode_code(tun.url, token, session_id)
+        redact.add(code)
+        log.add_secret(code)
         display_card(pairing_card.connected_card(code, tun.label or tun.provider))
+        _push_panel()
         if not wait:
             return
+
+        def _panel_loop():
+            while not stop_event.wait(panel_every):
+                _push_panel()
+
+        if update_panel is not None:
+            threading.Thread(target=_panel_loop, daemon=True, name="msa-panel").start()
 
         def _reopen():
             reopen_timeouts = tunnel.Timeouts(rounds=1) if not timeouts else timeouts
@@ -228,7 +287,7 @@ def run(
             probe_lines = format_probe(probe())
         except Exception:
             probe_lines = ["network probe could not run."]
-        diag = _format_diagnostics(redact, str(exc), exc, attempts=exc.attempts, probe_lines=probe_lines)
+        diag = _format_diagnostics(redact, str(exc), exc, attempts=exc.attempts, probe_lines=probe_lines) + "\n\n" + _panel_text()
         display_card(
             pairing_card.failure_card(
                 "Tunnel could not be opened",
@@ -239,10 +298,13 @@ def run(
                 redact=redact,
             )
         )
+        _push_panel()
     except Exception as exc:
-        diag = _format_diagnostics(redact, f"{type(exc).__name__}: {str(exc)[:200]}", exc) + "\n\nbackend log:\n" + log.text(80)
-        display_card(pairing_card.failure_card("Tunnel could not be opened", redact(str(exc)[:300]), diag, redact=redact))
+        diag = _format_diagnostics(redact, f"{type(exc).__name__}: {str(exc)[:200]}", exc) + "\n\n" + _panel_text()
+        display_card(pairing_card.failure_card("The connection did not pass its checks", redact(str(exc)[:300]), diag, redact=redact))
+        _push_panel()
     finally:
+        stop_event.set()
         if sup:
             try:
                 if not sup.stop():

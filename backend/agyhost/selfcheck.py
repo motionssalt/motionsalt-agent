@@ -48,3 +48,30 @@ def check_backend_with_retry(base_url, token, session_id, attempts=8, delay=4.0,
         if i + 1 < attempts:
             sleep(delay)
     return False, problems
+
+
+def check_local(port, token, session_id, attempts=10, delay=0.5, timeout=5, sleep=time.sleep):
+    """Call the web server on loopback, bypassing the tunnel. Separates 'server is broken' from 'tunnel is broken'."""
+    problems = []
+    for i in range(max(1, attempts)):
+        problems = []
+        try:
+            code, body = _get(f"http://127.0.0.1:{port}/api/v1/health", token, timeout)
+            data = json.loads(body) if body.lstrip().startswith("{") else {}
+            if code == 200 and data.get("ok") and data.get("session_id") == session_id:
+                return True, []
+            problems.append(f"local health: HTTP {code} {body[:120]!r}")
+        except Exception as e:  # noqa: BLE001
+            problems.append(f"local health: {type(e).__name__}: {e}")
+        if i + 1 < attempts:
+            sleep(delay)
+    return False, problems
+
+
+def check_after_idle(base_url, token, session_id, idle=7.0, timeout=20, sleep=time.sleep, check=None):
+    """Wait past a typical keep-alive window, then ask again. A stale pooled connection between the tunnel
+    client and this server shows up here instead of on the person's first tap."""
+    sleep(idle)
+    check = check or check_backend
+    ok, problems = check(base_url, token, session_id, timeout=timeout)
+    return ok, ([f"after {idle:.0f}s idle: {p}" for p in problems] if not ok else [])

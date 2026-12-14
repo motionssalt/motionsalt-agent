@@ -4,6 +4,7 @@ import com.motionsalt.core.AgentEvent
 import com.motionsalt.core.AgentEventParser
 import com.motionsalt.core.ChatSummary
 import com.motionsalt.core.ErrorMessages
+import com.motionsalt.core.HttpTrace
 import com.motionsalt.core.ModelInfo
 import com.motionsalt.core.Pairing
 import com.motionsalt.core.ProjectFileEntry
@@ -43,6 +44,7 @@ class ApiException(val statusCode: Int, message: String) : IOException(message)
 
 class AgentApiClient(
     val pairing: Pairing,
+    private val trace: (String) -> Unit = {},
 ) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -62,9 +64,17 @@ class AgentApiClient(
     }
 
     private fun execJson(req: Request): JSONObject {
+        val method = req.method
+        val path = req.url.encodedPath
+        val started = System.currentTimeMillis()
         try {
             http.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
+                val hdrs = resp.headers.names().associateWith { resp.header(it).orEmpty() }
+                // Successful JSON replies are not traced; anything else is, so a failure is explained even when no backend log is reachable.
+                if (!resp.isSuccessful || !raw.trimStart().startsWith("{")) {
+                    trace(HttpTrace.response(method, path, resp.code, resp.protocol.toString(), hdrs, raw, System.currentTimeMillis() - started))
+                }
                 if (!resp.isSuccessful) {
                     throw ApiException(resp.code, ErrorMessages.fromHttp(resp.code, raw))
                 }
@@ -76,6 +86,7 @@ class AgentApiClient(
         } catch (e: ApiException) {
             throw e
         } catch (e: IOException) {
+            trace(HttpTrace.failure(method, path, e, System.currentTimeMillis() - started))
             throw ApiException(0, ErrorMessages.fromNetwork(e.message))
         }
     }

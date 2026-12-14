@@ -1,6 +1,8 @@
 """HTML pairing and status cards rendered in the Colab notebook cell."""
 
 import html
+
+COPY = '<button type="button" class="msa-btn" onclick="var t=this.parentNode.querySelector(\'textarea\');t.focus();t.select();t.setSelectionRange(0,t.value.length);var ok=false;try{ok=document.execCommand(\'copy\')}catch(e){};if(!ok&&navigator.clipboard){navigator.clipboard.writeText(t.value).then(function(){this.textContent=\'Copied\'}.bind(this),function(){})}else{this.textContent=ok?\'Copied\':\'Select the text and copy it\'}">Copy log</button>'
 import urllib.parse
 
 STEPS = [
@@ -105,10 +107,19 @@ def failure_card(
         else ""
     )
     diag_inner = probe_block + (
-        f'<textarea readonly aria-label="Diagnostics">{html.escape(safe_diag)}</textarea>' if safe_diag else ""
+        _copy_box(safe_diag) if safe_diag else ""
     )
-    diag = f'<details><summary>Diagnostics</summary>{diag_inner}</details>' if diag_inner else ""
+    diag = f'<details open><summary>Diagnostics</summary>{diag_inner}</details>' if diag_inner else ""
     return _card("failed", f"<h2>{html.escape(safe_headline)}</h2><p>{html.escape(safe_detail)}</p>{tried_block}{diag}")
+
+
+def _copy_box(text: str, label: str = "Diagnostics") -> str:
+    return (f'<div class="msa-diag">{COPY}<textarea readonly aria-label="{html.escape(label)}">{html.escape(text)}</textarea></div>')
+
+
+def panel_card(text: str, title: str = "Backend status") -> str:
+    """Live panel under the card: process state and backend log, readable and copyable without the app."""
+    return _card("diagnostics", f"<h2>{html.escape(title)}</h2>{_copy_box(text, title)}")
 
 
 def stopped_card(message: str = "Session stopped. Run the cell again to start a new session.") -> str:

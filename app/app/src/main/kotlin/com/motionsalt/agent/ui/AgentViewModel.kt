@@ -136,6 +136,17 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private fun friendly(exc: Throwable): String =
         Redaction.redact(if (exc is ApiException) exc.message.orEmpty() else ErrorMessages.fromNetwork(exc.message))
 
+    /** With no live session, try the last known address once so the report says what the tunnel returns right now. */
+    private fun probeLastBackend(): String {
+        val code = prefs.lastCode
+        if (code.isNullOrBlank()) return "(not connected to a backend, and no earlier connection code is stored)"
+        val pairing = runCatching { Protocol.parse(code) }.getOrNull() ?: return "(not connected; the stored connection code could not be read)"
+        val probe = AgentApiClient(pairing) { note("probe: $it") }
+        val health = runCatching { probe.health().toString() }.getOrElse { "health failed: ${friendly(it)}" }
+        val log = runCatching { probe.backendLog() }.getOrElse { "backend log unavailable: ${friendly(it)}" }
+        return "(not connected) live probe of ${runCatching { java.net.URI(pairing.url).host }.getOrNull()}:\nhealth: $health\n$log"
+    }
+
     /** Builds a redacted report (app state, recent app events, backend log if reachable) for the Copy log button. */
     fun collectDiagnostics(onReady: (String) -> Unit) {
         val client = api
@@ -144,7 +155,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             val backend = if (client != null) {
                 runCatching { client.backendLog() }.getOrElse { "(backend log unavailable: ${friendly(it)})" }
             } else {
-                "(not connected to a backend)"
+                probeLastBackend()
             }
             val notes = synchronized(diagNotes) { diagNotes.joinToString("\n") }
             val text = buildString {
@@ -332,8 +343,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val client = AgentApiClient(pairing)
-                note("connecting to backend")
+                val client = AgentApiClient(pairing) { note(it) }
+                note("connecting to backend at ${runCatching { java.net.URI(pairing.url).host }.getOrNull()}")
                 client.health()
                 _ui.update { it.copy(phase = ConnectionPhase.RestoringAuth, statusText = "Restoring account login...") }
                 val init = client.initSession(pat, acctId, _ui.value.dataRepo)
