@@ -3,7 +3,7 @@
   "repo": "motionssalt/motionsalt-agent",
   "goal": "Native Android chat front end to Antigravity CLI (agy) running in Google Colab",
   "status": "in_progress",
-  "current_phase": "opencode_round",
+  "current_phase": "round_fixes_ui",
   "queue": [
     {
       "id": "1",
@@ -110,7 +110,7 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T12:48:00Z",
+  "last_updated": "2026-12-14T13:43:55Z",
   "last_session_note": "All opencode_round items (Part A A1-A7 and Part B B1-B7) complete; 94 backend tests and all Android tests green; signed release app-v1.0.36 published.",
   "fix_round_1": {
     "status": "completed",
@@ -408,5 +408,63 @@
       }
     ],
     "known_issues": []
+  },
+  "round_fixes_ui": {
+    "status": "in_progress",
+    "started_at": "2026-12-14T13:43:55Z",
+    "part_a": [
+      {
+        "id": "A1",
+        "title": "Back button navigation & panel close; home keeps session running",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "A2",
+        "title": "Preserve Colab browser, terminal, scroll, drafts & connection across background/switch/rotate (foreground service)",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "A3",
+        "title": "Minimize & restore Colab browser and terminal in-app without reloading",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "A4",
+        "title": "Terminal touch scrolling locally with history in agy & OpenCode (tmux mouse/alt-screen + local transcript view)",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "A5",
+        "title": "System permission pop-ups incl. battery optimization exemption copied from Upscaler",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "A6",
+        "title": "Notifications: connected, agent finished/waiting for input, disconnected/runtime ended, ongoing session",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "A7",
+        "title": "Show actual model in use: FreeLLMAPI X-Routed-Via for OpenCode, selected model for agy",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "A8",
+        "title": "Light theme sync for terminal palette & OpenCode theme (live theme changes, readable contrast)",
+        "status": "pending",
+        "notes": ""
+      }
+    ],
+    "part_b": {
+      "status": "not_started",
+      "note": "Reserved for a fresh session after Part A release (stop gate)."
+    }
   }
 }

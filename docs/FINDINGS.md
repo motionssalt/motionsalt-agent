@@ -307,3 +307,9 @@ Intent: implement Part A (A2-A7) systematically, keeping all WebView/scrollback 
   - Wired `TeamSync` (`team.shared` project files + `team.presence` heartbeat/peers) and `team.state` (shared `auth.tgz` / `conv.tgz`) into `termstate.open_terminal_session` and `TerminalPersistence`, plus `/api/v1/term/persist` peer refresh and `teammate`/`runtime_id` in `SessionInitReq`.
   - Updated Android (`AgentApiClient`, `LocalCacheStore`, `AgentViewModel`, `TerminalScreen`, `HomeAndSettingsScreens`) to pass teammate nickname, poll active peers, display `Active teammates: ...` in Terminal & Settings, and show conflict notices when both copies are kept.
   - Added end-to-end two-runtime concurrent save + 3rd runtime restore + active peers test in `test_part_b_teamsync.py`, plus `TerminalApiClientTest` and `TerminalScreenUiTest` coverage.
+
+
+## 2026-12-14T13:43:55Z Round Fixes & UI — Part A started
+- Added `round_fixes_ui` section (A1-A8) to `BUILD_STATE.json`.
+- Baseline release: `app-v1.0.36`.
+- Scope for this session: Part A (A1-A8) fixes + regression tests + signed APK release. Stop before Part B.
