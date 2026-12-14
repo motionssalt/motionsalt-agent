@@ -110,7 +110,7 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T08:26:08Z",
+  "last_updated": "2026-12-14T08:40:00Z",
   "last_session_note": "T1 and T2 verified green on GitHub Actions (runs 49243764652, 49243764639, 49243764707). Moving to T3.",
   "fix_round_1": {
     "status": "completed",
@@ -214,32 +214,32 @@
       {
         "id": "T3",
         "title": "Terminal screen in app: emulator, extra keys, paste, tappable links",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Implemented interactive xterm.js terminal screen (app/app/src/main/kotlin/com/motionsalt/agent/ui/TerminalScreen.kt, TerminalWebViewController.kt, core/TerminalKeys.kt, core/TerminalProtocol.kt, assets/terminal/*) supporting ANSI/truecolor full-screen TUIs, scrollback, Esc/Tab/S-Tab/Ctrl/Alt sticky modifiers, arrows in normal & application-cursor modes, Home/End/PgUp/PgDn/Ctrl+C/Enter, bracketed/plain Paste button, copy selection, font sizing, and clickable links + Open sign-in banner for Google/Antigravity URLs. Verified by node --test (9/9 assertions in app/terminal-js-tests/links.test.js), TerminalKeysTest, and Robolectric TerminalScreenUiTest in Android CI run 49245412554."
       },
       {
         "id": "T4",
         "title": "Files: attach/upload into working folder + type path; download",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Backend routes POST /api/v1/term/upload?type=true, GET /api/v1/term/files, and GET /api/v1/term/files/download (with path-escape blocking, 100 MB cap, folder zip streaming) plus Android Attach picker & TerminalFilesSheet folder browser, shell-quoted path insertion on tap, and SAF file/zip download. Verified in backend/tests/test_term_state_files.py (CI run 49244666381, 61 passed) and TerminalApiClientTest + TerminalScreenUiTest (CI run 49245412554)."
       },
       {
         "id": "T5",
         "title": "Persistence: agy credential files per account, conversation data, working folder; round trip test",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "TerminalPersistence (backend/agyhost/termstate.py) archives agy credentials, ~/.gemini conversation data, and workdir (deps/.git excluded) into private repo releases (a.<account>.term), fingerprints credentials by content to capture refreshed tokens every 45s and on shutdown, refuses public data repos, never calls Google directly, and restores on /api/v1/term/session without overwriting non-empty live workdirs. Android Settings shows persistence status and Save state now. Verified by round-trip, token-refresh, account-isolation, and live-workdir-safety tests in backend/tests/test_term_state_files.py (CI run 49244666381) and TerminalApiClientTest (CI run 49245412554). Real Colab agy credential filename/reuse remains to be confirmed by Victor on first real Google sign-in."
       },
       {
         "id": "T6",
         "title": "Show Colab / Disconnect and stop runtime work after failure; Return to terminal from accounts",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Show Colab and Disconnect and stop runtime controls appear on both Home and Terminal screens whenever a session, WebView, or connection error is present (SessionNavigation.showSessionControls(..., hasError)), and Disconnect performs best-effort /api/v1/session/shutdown + destroys the Colab WebView tab even when backend/tunnel connection failed. HomeScreen exposes Return to terminal (banner + top bar). Verified by SessionNavigationTest and Robolectric TerminalScreenUiTest (CI run 49245412554)."
       },
       {
         "id": "T7",
         "title": "New app icon distinct from Upscaler, with themed version",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Agent uses a distinct terminal speech-shield (>_ chevron + spark star) adaptive icon and pure-black monochrome themed vector (ic_launcher_foreground/background/monochrome.xml + 10 distinct legacy mipmap PNGs; zero overlap with MotionSalt-Upscaler). Verified by AppResourcesAndColabHostTest and scripts/verify_launcher_apk.py across universal, arm64-v8a, armeabi-v7a, and x86_64 signed APKs in release run 49245412554 (tag app-v1.0.20)."
       }
     ],
     "decisions": [
@@ -247,8 +247,35 @@
         "t": "2026-12-14T08:26:08Z",
         "decision": "Query public DNS (1.1.1.1/8.8.8.8) first for *.trycloudflare.com in tunnel._get and add _public_dns fallback to selfcheck HTTP + WS probes.",
         "reason": "Run 49241956763 showed systemd-resolved caching NXDOMAIN for 60s when tunnel._get queried system DNS before Cloudflare DNS finished propagating, breaking selfcheck and tunnel_smoke immediately after check_public passed."
+      },
+      {
+        "t": "2026-12-14T08:40:00Z",
+        "decision": "Include replay_bytes in WebSocket hello frames and track seq - replay_bytes for since= reconnects.",
+        "reason": "Prevents byte-sequence skew or dropped output when a mobile client resumes an already-buffered tmux session."
+      },
+      {
+        "t": "2026-12-14T08:40:00Z",
+        "decision": "Keep Agent terminal speech-shield adaptive + monochrome icon verified per APK by verify_launcher_apk.py.",
+        "reason": "Confirmed SHA-256 and visual path difference from MotionSalt-Upscaler across every vector, monochrome, and 10 PNG fallbacks."
       }
     ],
-    "known_issues": []
+    "known_issues": [],
+    "release": {
+      "tag": "app-v1.0.20",
+      "version_code": 20,
+      "version_name": "1.0.20",
+      "url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.20",
+      "android_ci_run": 49245412554,
+      "backend_ci_run": 49244666381,
+      "tunnel_smoke_ci_run": 49244666482,
+      "g1_ci_run": 49244666359,
+      "g2_ci_run": 49244666449
+    },
+    "requires_device_verification": [
+      "Launch a fresh Colab runtime from the app, pair via pairing code, and confirm interactive agy TUI renders inside Terminal Mode.",
+      "Tap a sign-in URL banner/link during agy first-time sign-in, authorize in Chrome/Custom Tab, paste the auth code back with Paste, and verify agy accepts it.",
+      "Restart or switch to a brand-new Colab runtime with the same account to confirm agy credentials, conversation history, and workdir files restore cleanly from motionssalt/motionsalt-agent-data.",
+      "Test Attach upload (types path into terminal), Files browser download/zip, extra keys (Esc/Tab/Ctrl/Alt/arrows), Show Colab / Disconnect after failure, Return to terminal, and themed monochrome icon on launcher."
+    ]
   }
 }
