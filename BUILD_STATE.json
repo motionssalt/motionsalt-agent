@@ -2,8 +2,8 @@
   "project": "motionsalt-agent",
   "repo": "motionssalt/motionsalt-agent",
   "goal": "Native Android chat front end to Antigravity CLI (agy) running in Google Colab",
-  "status": "in_progress",
-  "current_phase": "2",
+  "status": "completed",
+  "current_phase": "7",
   "queue": [
     {
       "id": "1",
@@ -14,48 +14,50 @@
     {
       "id": "2",
       "title": "Scaffold, CI, signing, releases",
-      "status": "in_progress",
-      "notes": ""
+      "status": "done",
+      "notes": "Multi-module Gradle (:core, :colabhost, :app), adaptive M icon, Keystore secrets signing, universal + per-ABI signed APKs published at tag app-v1.0.7 (run 49184649365)."
     },
     {
       "id": "3",
       "title": "Accounts, embedded Colab browser, notebook, connect",
-      "status": "pending",
-      "notes": ""
+      "status": "done",
+      "notes": "Multi-profile WebView isolation (:colabhost), ColabHostManager + SessionService foreground keep-alive, ColabPageObserver MSA1 auto-connect, manual code/deep-link connect, notebook in notebooks/MotionSalt_Agent_App.ipynb, unit tests passing in CI."
     },
     {
       "id": "4",
       "title": "Data repo storage, login save/restore",
-      "status": "pending",
-      "notes": ""
+      "status": "done",
+      "notes": "Private repo enforcement (DataRepoGuard + ReleaseStore.require_private), safe .new/.prev asset replacement, per-account a.<acct>.* sharding, auth.tgz save/restore, Keystore PAT storage, tested in backend pytest + Android unit tests."
     },
     {
       "id": "5",
       "title": "Chat UI, streaming, tool cards, models, attachments, stop",
-      "status": "pending",
-      "notes": ""
+      "status": "done",
+      "notes": "Dark-default Compose chat UI, WebSocket + reconnect, model switcher, attachment upload, stop cancellation, and Compose UI + parser tests covering User/Thought/Plan/Execute/Diff/Permission/Assistant/Error cards."
     },
     {
       "id": "6",
       "title": "History, resume, project file restore",
-      "status": "pending",
-      "notes": ""
+      "status": "done",
+      "notes": "Continuous chat/agy/proj/att persistence, drawer chat rename/delete/switch, workspace files sheet + SAF export, and end-to-end mocked runtime-restart test in pytest."
     },
     {
       "id": "7",
       "title": "README",
-      "status": "pending",
-      "notes": ""
+      "status": "done",
+      "notes": "README.md written with APK install, scoped fine-grained PAT setup, first sign-in walkthrough, daily usage, Colab limits, and Antigravity terms risk."
     }
   ],
   "completed": [
-    "1"
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7"
   ],
-  "next_steps": [
-    "Finish backend/agyhost server, runner, notebook, and unit tests",
-    "Scaffold Android Gradle project (:core, :colabhost, :app) with adaptive icon, edge-to-edge, Keystore PAT storage, and GitHub Actions build-and-release workflow",
-    "Verify signed APK released on GitHub Releases"
-  ],
+  "next_steps": [],
   "decisions": [
     {
       "t": "2026-12-13T23:46:42Z",
@@ -71,11 +73,21 @@
       "t": "2026-12-14T00:04:59Z",
       "decision": "Added host-frontend/index.html placeholder and updated AI Studio applet host placeholder.",
       "reason": "Current host uses a web front-end; HARD RULE requires host-frontend/index.html placeholder without building a web app."
+    },
+    {
+      "t": "2026-12-14T00:28:00Z",
+      "decision": "Configured Robolectric tests with @Config(sdk = [35]) while keeping Android compileSdk/targetSdk at 37.",
+      "reason": "Robolectric 4.18.1 throws UnsupportedOperationException on SDK 37 when DefaultSdkProvider resolves the default target SDK."
     }
   ],
-  "known_issues": [],
+  "known_issues": [
+    "Live Google/Colab sign-in inside Android WebView could only be unit-tested with mocked navigation; real device login must be verified on phone.",
+    "Real authenticated `agy login --no-browser`, token file path creation under ~/.gemini/, `agy models` formatting with live auth, and ACP `session/load` resume against Google's servers are untested without Victor's live Google sign-in.",
+    "Background keep-alive under Android Doze / screen-off behavior depends on device OEM battery policy and must be tested on a physical phone."
+  ],
   "deployment": {
-    "release_tag": "",
+    "release_tag": "app-v1.0.7",
+    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.7",
     "secrets_expected": [
       "KEYSTORE_B64",
       "KEYSTORE_PASSWORD",
@@ -83,6 +95,6 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T00:04:59Z",
-  "last_session_note": "Phase 1 spike verified complete; starting Phase 2 scaffold, CI, signing, and backend completion."
+  "last_updated": "2026-12-14T00:29:00Z",
+  "last_session_note": "Queues 1-7 complete. Backend pytest (49183970049) and Android tests + signed APK release app-v1.0.7 (49184649365) passed."
 }
