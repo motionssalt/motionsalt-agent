@@ -394,8 +394,13 @@ def agy_terminal_env(base: dict[str, str]) -> dict[str, str]:
 
 
 def default_workdir(workspaces_root: Path) -> str:
-    """Colab's /content is what people expect as the working folder; elsewhere use a private folder."""
+    """Resolve terminal working folder across Colab (/content/work), Termux (~/motionsalt-work), and tests."""
+    explicit = (os.environ.get("MSA_WORKDIR") or "").strip()
+    if explicit:
+        return explicit
     content = Path("/content")
     if content.is_dir() and os.access(content, os.W_OK):
         return str(content / "work")
+    if (os.environ.get("TERMUX_VERSION") or "").strip():
+        return str(Path.home() / "motionsalt-work")
     return str(Path(workspaces_root) / "terminal")
