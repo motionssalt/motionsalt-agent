@@ -13,13 +13,14 @@ import signal
 import struct
 import fcntl
 import termios
+from pathlib import Path
 
 URL_RE = re.compile(r"https://accounts\.google\.com/\S+")
 ANSI_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?<>=$ ]*[A-Za-z~]|\x1b[()][A-Za-z0-9]|\x1b[=>M78]")
 OSC8_RE = re.compile(r"\x1b\]8;[^;\x07\x1b]*;(https://[^\x07\x1b]+)(?:\x07|\x1b\\)")
 ROUTE_SECONDS = 20
 REJECT_RE = re.compile(r"invalid_grant|state mismatch|token exchange failed|authentication failed|invalid code|oauth2?:", re.I)
-CONFIRM_RE = re.compile(r"enter\s*confirm", re.I)
+CONFIRM_RE = re.compile(r"enter\s*confirm|\[next\]|press enter to continue", re.I)
 COLS = 4000  # wide enough that the URL is never hard-wrapped
 
 # Strategies, in order. Each is (argv, needs_menu_enter).
@@ -145,12 +146,15 @@ class LoginSession:
 
     # ---- public API -------------------------------------------------------
     async def start(self, timeout=30):
+        if await status_ok(self.agy, self.env):
+            raise RuntimeError("Already signed in to Antigravity. Reconnect to load your models.")
         loop = asyncio.get_running_loop()
         deadline = loop.time() + timeout
         for argv, needs_menu in STRATEGIES:
             self._spawn(argv)
             label = "agy " + " ".join(argv)
             sent_enter = False
+            onboard = 0
             route_end = min(deadline, loop.time() + ROUTE_SECONDS)
             while loop.time() < route_end:
                 data = await self._read_some()
@@ -168,11 +172,15 @@ class LoginSession:
                     self.menu = [f"{n}. {items[n]}" for n in sorted(items)]
                     os.write(self.fd, menu_keys(items))
                     sent_enter = True
+                if not items and not sent_enter and onboard < 8 and len(CONFIRM_RE.findall(text)) > onboard:
+                    onboard += 1  # first-run screens ("[Next]", "enter Confirm") sit in front of the login menu
+                    os.write(self.fd, b"\r")
+                    await asyncio.sleep(1.0)
                 if data is None or not self._alive():
                     break
                 await asyncio.sleep(0.15)
             menu = f" [menu: {' / '.join(self.menu)}]" if self.menu else ""
-            self.attempts.append(f"{label}{menu}: " + " | ".join(self._tail()[-3:]))
+            self.attempts.append(f"{label}{menu}: " + " | ".join(self._tail()[-3:])[:250])
             self._kill()
         raise RuntimeError("agy did not print a sign-in link. Tried: " + " ; ".join(self.attempts)[-900:])
 
@@ -200,7 +208,7 @@ class LoginSession:
                 self._kill()
                 return False, self.error
             # Post-login first-run screens (e.g. "enter Confirm" for the default model): accept the default.
-            if CONFIRM_RE.search(fresh) and confirms < 3 and fresh.lower().count("confirm") > confirms:
+            if confirms < 8 and len(CONFIRM_RE.findall(fresh)) > confirms:
                 confirms += 1
                 os.write(self.fd, b"\r")
                 await asyncio.sleep(1.5)
@@ -240,20 +248,58 @@ def _friendly(lines):
     return "Sign-in failed: " + (lines[-1] if lines else "unknown error")[:200]
 
 
-async def _run_status(agy, env):
+UNSUPPORTED_RE = re.compile(r"unexpected argument|Prompts are read only", re.I)
+MODEL_LINE_RE = re.compile(r"^[A-Za-z][\w.\-]*\s{2,}\S", re.M)
+
+
+def creds_present(env=None) -> bool:
+    """A saved OAuth/token file under ~/.gemini (agy runs with file token storage)."""
+    home = Path((env or {}).get("HOME") or os.environ.get("HOME") or Path.home()) / ".gemini"
+    if not home.exists():
+        return False
+    for dirpath, dirnames, filenames in os.walk(home):
+        if len(Path(dirpath).relative_to(home).parts) >= 3:
+            dirnames[:] = []
+            continue
+        dirnames[:] = [d for d in dirnames if d not in ("log", "logs", "cache", "builtin", "conversations", "brain")]
+        for fn in filenames:
+            if re.search(r"oauth|token", fn, re.I) and not fn.endswith((".log", ".db")):
+                p = Path(dirpath) / fn
+                if p.is_file() and p.stat().st_size > 20:
+                    return True
+    return False
+
+
+async def _run(agy, env, *args, timeout=30):
     e = dict(os.environ)
     e.update(env or {})
-    p = await asyncio.create_subprocess_exec(agy, "login", "--status", stdout=asyncio.subprocess.PIPE,
+    p = await asyncio.create_subprocess_exec(agy, *args, stdout=asyncio.subprocess.PIPE,
                                              stderr=asyncio.subprocess.STDOUT, env=e, stdin=asyncio.subprocess.DEVNULL)
     try:
-        out, _ = await asyncio.wait_for(p.communicate(), 30)
+        out, _ = await asyncio.wait_for(p.communicate(), timeout)
     except asyncio.TimeoutError:
         try:
             p.kill()
         except ProcessLookupError:
             pass
+        return None, "timed out"
+    return p.returncode, out.decode("utf-8", "replace").strip()[:600]
+
+
+async def _run_status(agy, env):
+    """`agy login --status`; some builds (seen on Colab) reject `login` as an unexpected argument, so then judge by
+    `agy models` (real model lines) and by a saved token file."""
+    rc, out = await _run(agy, env, "login", "--status")
+    if rc is None:
         return None, "Checking the Antigravity sign-in timed out."
-    return p.returncode, out.decode("utf-8", "replace").strip()[:300]
+    if rc == 0 or not UNSUPPORTED_RE.search(out):
+        return rc, out[:300]
+    mrc, mout = await _run(agy, env, "models")
+    if mrc == 0 and MODEL_LINE_RE.search(mout) and "sign in" not in mout.lower() and "not logged in" not in mout.lower():
+        return 0, "Signed in (models listed)"
+    if creds_present(env):
+        return 0, "Signed in (saved token found)"
+    return 1, "Not signed in"
 
 
 async def status_ok(agy="agy", env=None):

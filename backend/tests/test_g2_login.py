@@ -109,3 +109,28 @@ def test_first_run_model_confirm_screen_is_accepted(tmp_path):
 def test_navigation_hints_are_not_errors(tmp_path):
     assert not login.REJECT_RE.search("↑/↓ Navigate · enter ConfirmGemini 4 Hydrogen · high")
     assert login.REJECT_RE.search('oauth2: "invalid_grant"')
+
+
+def test_status_works_when_login_subcommand_is_unsupported(tmp_path):
+    """Colab agy answers `unexpected argument "login"`: signed-out must be judged without it, and sign-in must still finish."""
+    async def go():
+        e = env(tmp_path); e["FAKE_NO_LOGIN_CMD"] = "1"
+        assert (await login.status(FAKE, e))[0] is False
+        s = login.LoginSession(FAKE, e)
+        await s.start(timeout=20)
+        ok, err = await s.submit("4/0AGoodCode", timeout=30)
+        assert ok, err
+        assert (await login.status(FAKE, e))[0] is True
+        with pytest.raises(RuntimeError) as ex:
+            await login.LoginSession(FAKE, e).start(timeout=10)
+        assert "Already signed in" in str(ex.value)
+    run(go())
+
+def test_onboarding_wizard_screens_before_menu_are_passed(tmp_path):
+    async def go():
+        e = env(tmp_path); e["FAKE_PRE_WIZARD"] = "1"
+        s = login.LoginSession(FAKE, e)
+        url = await s.start(timeout=30)
+        assert "state=" in url
+        await s.cancel()
+    run(go())

@@ -134,3 +134,8 @@ Decision: drive agy through **ACP** (structured tool_call/tool_call_update, sess
 - The link worked on Colab (menu fix G5b). After the code, real agy goes on to a first-run screen ("enter Confirm", default model Gemini 4 Hydrogen · high). submit() judged any other output as failure/exit and surfaced the last screen line as an error.
 - Fix: only explicit rejection text (invalid_grant, state mismatch, token exchange failed, oauth2:, ...) is an error; "enter Confirm" screens get Enter (max 3); success = `agy login --status` rc 0 polled every 2 s; timeout message shows the last screen. Tests: confirm-screen fake, navigation hint is not an error.
 - The failed attempt's process was killed, so that code is spent: tap Get sign-in link again.
+
+## 2026-12-14 Fix Round 2 — G5d: Colab agy rejects `login` entirely (08:31)
+- Phone error ended with `agy login --no-browser: Error: unexpected argument "login"`, and the plain-`agy` route showed first-run wizard screens ("[Next]", "enter Confirm Gemini 4 Hydrogen · high") instead of the login menu. Reading: the 08:26 sign-in had in fact saved a token, but `agy login --status` is unsupported on Colab's agy, so the backend kept reporting signed-out (and killed agy mid-wizard).
+- Fix: status falls back, when `login` is rejected, to `agy models` listing real models, then to a saved oauth/token file; start() refuses with "Already signed in" instead of opening a pointless flow; wizard screens ([Next], press Enter to continue, enter Confirm) get Enter before and after the menu. Tests: fake without `login`, pre-menu wizard, already-signed-in.
+- Unconfirmed on Colab: that item 1 of the wizard doesn't change the account choice; and what `agy models` prints there. Copy log on failure shows the last screens.

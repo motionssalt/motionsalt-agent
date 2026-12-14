@@ -16,6 +16,12 @@ def reject():
 
 if args == ["--version"]:
     print("1.5.30-strict"); sys.exit(0)
+if args and args[0] == "login" and os.environ.get("FAKE_NO_LOGIN_CMD") == "1":
+    print('Error: unexpected argument "login"'); sys.exit(1)
+if args == ["models"]:
+    if auth.exists():
+        print("gemini-4-hydrogen  Gemini 4 Hydrogen"); sys.exit(0)
+    print("Fetching available models..."); sys.exit(0)
 if args == ["login", "--status"]:
     if auth.exists():
         print("Signed in"); sys.exit(0)
@@ -28,6 +34,9 @@ elif args:
 
 if not sys.stdin.isatty():
     print("Error: not a terminal"); sys.exit(1)
+if os.environ.get("FAKE_PRE_WIZARD") == "1":
+    print("tool: write_file main.go\r\n accent: highlighted text\r\n dim: press Enter to continue\r\n[Next]", flush=True)
+    sys.stdin.readline()
 if not direct:
     if os.environ.get("FAKE_MENU") == "cloud-first":
         items = ["Use a Google Cloud project", "Sign in with Google"]
