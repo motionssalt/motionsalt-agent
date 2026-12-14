@@ -101,8 +101,8 @@
     "Background keep-alive under Android Doze / screen-off behavior depends on device OEM battery policy and must be tested on a physical phone."
   ],
   "deployment": {
-    "release_tag": "app-v1.0.25",
-    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.25",
+    "release_tag": "app-v1.0.36",
+    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.36",
     "secrets_expected": [
       "KEYSTORE_B64",
       "KEYSTORE_PASSWORD",
@@ -110,8 +110,8 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T12:41:00Z",
-  "last_session_note": "Completed B5 safety backups & tests, B6 README, B7 team sync & active teammates UI, and fixed B4 CI issues.",
+  "last_updated": "2026-12-14T12:48:00Z",
+  "last_session_note": "All opencode_round items (Part A A1-A7 and Part B B1-B7) complete; 94 backend tests and all Android tests green; signed release app-v1.0.36 published.",
   "fix_round_1": {
     "status": "completed",
     "current_item": null,
@@ -286,9 +286,9 @@
     ]
   },
   "opencode_round": {
-    "status": "in_progress",
+    "status": "completed",
     "started_at": "2026-12-14T11:20:30Z",
-    "current_item": "verification",
+    "current_item": "done",
     "queue": [
       {
         "id": "A1",
