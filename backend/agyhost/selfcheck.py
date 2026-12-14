@@ -75,3 +75,34 @@ def check_after_idle(base_url, token, session_id, idle=7.0, timeout=20, sleep=ti
     check = check or check_backend
     ok, problems = check(base_url, token, session_id, timeout=timeout)
     return ok, ([f"after {idle:.0f}s idle: {p}" for p in problems] if not ok else [])
+
+
+def check_ws(base_url, token, session_id, timeout=15):
+    """WebSocket upgrade through the same address the app will use. Returns (ok, problems)."""
+    try:
+        from websockets.sync.client import connect
+    except Exception as e:  # noqa: BLE001
+        return False, [f"websocket client unavailable: {e}"]
+    ws_url = base_url.rstrip("/").replace("https://", "wss://", 1).replace("http://", "ws://", 1)
+    try:
+        with connect(f"{ws_url}/api/v1/term/ws?probe=1&token={token}", open_timeout=timeout, close_timeout=3,
+                     additional_headers={"User-Agent": "msa-selfcheck/1"}) as ws:
+            import json as _json
+            msg = _json.loads(ws.recv(timeout=timeout))
+        if not msg.get("ok") or msg.get("session_id") != session_id:
+            return False, [f"websocket probe answered {str(msg)[:120]!r}"]
+        return True, []
+    except Exception as e:  # noqa: BLE001
+        return False, [f"websocket: {type(e).__name__}: {str(e)[:160]}"]
+
+
+def check_ws_with_retry(base_url, token, session_id, attempts=4, delay=3.0, sleep=time.sleep, check=None):
+    check = check or check_ws
+    problems = []
+    for i in range(max(1, attempts)):
+        ok, problems = check(base_url, token, session_id)
+        if ok:
+            return True, []
+        if i + 1 < attempts:
+            sleep(delay)
+    return False, problems

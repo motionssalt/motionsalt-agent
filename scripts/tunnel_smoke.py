@@ -22,6 +22,8 @@ sys.path.insert(0, str(ROOT / "backend"))
 from agyhost import auth, tunnel, tunnel_bin, tunnel_diag as D  # noqa: E402
 from agyhost.runner import AgentSessionManager  # noqa: E402
 from agyhost.server import create_app  # noqa: E402
+from agyhost.terminal import TerminalManager  # noqa: E402
+from agyhost import selfcheck  # noqa: E402
 
 
 def free_port() -> int:
@@ -73,6 +75,30 @@ def _verify_once(url: str, token: str, session_id: str) -> None:
     print(f"PASS authenticated health check via {url} (session_id={session_id})", flush=True)
 
 
+def verify_terminal_through_tunnel(url: str, token: str, session_id: str) -> None:
+    """Open the terminal WebSocket through the real public address, type, and read the program's answer."""
+    from websockets.sync.client import connect
+    ok, problems = selfcheck.check_ws_with_retry(url, token, session_id, attempts=10, delay=4.0)
+    assert ok, f"websocket probe failed through tunnel: {problems}"
+    ws_url = url.rstrip("/").replace("https://", "wss://", 1).replace("http://", "ws://", 1)
+    with connect(f"{ws_url}/api/v1/term/ws?token={token}&cols=90&rows=30", open_timeout=30, close_timeout=3) as ws:
+        hello = json.loads(ws.recv(timeout=30))
+        assert hello["t"] == "hello" and hello["alive"], hello
+        got = b""
+        deadline = time.time() + 30
+        while b"READY" not in got and time.time() < deadline:
+            msg = ws.recv(timeout=10)
+            got += msg if isinstance(msg, bytes) else b""
+        assert b"READY" in got and b"size=90x30" in got, got[-200:]
+        ws.send(b"z")
+        deadline = time.time() + 30
+        while b"GOT:7a" not in got and time.time() < deadline:
+            msg = ws.recv(timeout=10)
+            got += msg if isinstance(msg, bytes) else b""
+        assert b"GOT:7a" in got, got[-200:]
+    print(f"PASS terminal WebSocket round trip via {url}", flush=True)
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="msa-smoke-") as d:
         tmp = Path(d)
@@ -99,7 +125,10 @@ def main() -> int:
             home_dir=tmp / "home",
             workspaces_root=tmp / "ws",
         )
-        app = create_app(mgr, session_token=token, session_id=session_id)
+        fake_tui = ROOT / "backend" / "tests" / "fake_tui.py"
+        term = TerminalManager(lambda: [sys.executable, str(fake_tui)], lambda: dict(os.environ), str(tmp / "work"),
+                               state_dir=str(tmp / "term"), use_tmux=False)
+        app = create_app(mgr, session_token=token, session_id=session_id, terminal=term)
         port = free_port()
         cfg = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
         srv = uvicorn.Server(cfg)
@@ -129,6 +158,7 @@ def main() -> int:
                 assert tun1.provider in ("pinggy", "localhost.run"), f"Unexpected fallback provider: {tun1.provider}"
                 assert tun1.attempts and tun1.attempts[0].kind == D.RATE_LIMITED
                 verify_authenticated_health(tun1.url, token, session_id)
+                verify_terminal_through_tunnel(tun1.url, token, session_id)
             finally:
                 tun1.close()
             assert reg._read() == [], f"Leftover PIDs after Smoke 1: {reg._read()}"
@@ -155,6 +185,7 @@ def main() -> int:
             try:
                 print(f"Default chain opened: provider={tun2.provider} label={tun2.label} url={tun2.url}", flush=True)
                 verify_authenticated_health(tun2.url, token, session_id)
+                verify_terminal_through_tunnel(tun2.url, token, session_id)
             finally:
                 tun2.close()
             assert reg._read() == [], f"Leftover PIDs after Smoke 2: {reg._read()}"

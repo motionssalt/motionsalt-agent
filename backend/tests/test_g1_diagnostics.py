@@ -37,6 +37,24 @@ class DiagnosticsTest(unittest.TestCase):
                 self.assertIn(needle, panel)
             self.assertNotIn("MSA1.", panel)
 
+    def test_connected_requires_terminal_websocket_check(self):
+        with tempfile.TemporaryDirectory() as d:
+            def opener(port, **kw):
+                return T.Tunnel(f"http://127.0.0.1:{port}", lambda: None, lambda: True, "fake", "Fake", lambda: [])
+            cards, panels = _run(Path(d), opener, idle_recheck=0, public_attempts=2, public_delay=0.1)
+            self.assertIn("ok  terminal WebSocket works via fake", panels[-1])
+
+    def test_websocket_failure_blocks_connected_card(self):
+        with tempfile.TemporaryDirectory() as d:
+            def opener(port, **kw):
+                return T.Tunnel(f"http://127.0.0.1:{port}", lambda: None, lambda: True, "fake", "Fake", lambda: [])
+            with mock.patch.object(selfcheck, "check_ws", return_value=(False, ["websocket: InvalidStatus: HTTP 400"])), \
+                    mock.patch.object(selfcheck.time, "sleep", lambda s: None):
+                cards, _ = _run(Path(d), opener, idle_recheck=0, public_attempts=2, public_delay=0.01)
+            self.assertNotIn('data-state="connected"', "".join(cards))
+            self.assertIn("not the live terminal connection", cards[-1])
+            self.assertIn("FAIL websocket", cards[-1])
+
     def test_public_failure_card_has_stage_log_and_copy(self):
         with tempfile.TemporaryDirectory() as d:
             def opener(port, **kw):

@@ -382,3 +382,20 @@ class TerminalManager:
         if self.session is not None:
             self.session.detach()
             self.session = None
+
+
+def agy_terminal_env(base: dict[str, str]) -> dict[str, str]:
+    """Environment for the interactive agy: the agy file-token variables, but NOT the chat-mode ones
+    (NO_COLOR / CI would turn the full-screen interface into plain text)."""
+    env = {k: v for k, v in os.environ.items() if k not in ("NO_COLOR", "CI")}
+    env.update({k: v for k, v in base.items() if k not in ("NO_COLOR", "CI")})
+    env.update({"TERM": "xterm-256color", "COLORTERM": "truecolor", "LANG": env.get("LANG") or "C.UTF-8"})
+    return env
+
+
+def default_workdir(workspaces_root: Path) -> str:
+    """Colab's /content is what people expect as the working folder; elsewhere use a private folder."""
+    content = Path("/content")
+    if content.is_dir() and os.access(content, os.W_OK):
+        return str(content / "work")
+    return str(Path(workspaces_root) / "terminal")

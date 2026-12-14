@@ -13,6 +13,7 @@ import uvicorn
 
 from . import auth, connection, diaglog, pairing_card, selfcheck, statuspanel, tunnel, tunnel_bin
 from .runner import AgentSessionManager, ensure_agy_installed
+from .terminal import TerminalManager, agy_terminal_env, default_workdir
 from .server import create_app
 from .supervisor import Supervisor
 from .tunnel_diag import Redactor, TunnelFailure, format_probe, probe_network
@@ -71,6 +72,15 @@ def _format_diagnostics(redact, headline: str, exc: Exception, attempts=(), prob
     return redact("\n".join(rows))
 
 
+def _default_terminal(manager, agy_bin, work_dir):
+    return TerminalManager(
+        lambda: [agy_bin],
+        lambda: agy_terminal_env(manager.env()),
+        default_workdir(manager.workspaces_root),
+        state_dir=os.path.join(work_dir, "term"),
+    )
+
+
 def run(
     display_card,
     boot=None,
@@ -84,6 +94,7 @@ def run(
     probe=None,
     agy_installer=None,
     manager_factory=None,
+    terminal_factory=None,
     supervisor_poll=2.0,
     update_panel=None,
     idle_recheck=7.0,
@@ -110,7 +121,9 @@ def run(
     stop_event = threading.Event()
     manager._shutdown_cb = stop_event.set
     log = diaglog.attach(diaglog.LogBuffer([token]))
-    app = create_app(manager, session_token=token, session_id=session_id, log=log)
+    term = (terminal_factory or _default_terminal)(manager, agy_bin, work_dir)
+    manager.terminal = term
+    app = create_app(manager, session_token=token, session_id=session_id, log=log, terminal=term)
 
     display_card(pairing_card.progress_card(2, time.monotonic() - t0))
     port = _free_port()
@@ -226,6 +239,13 @@ def run(
             log.note("readiness check through tunnel failed: " + "; ".join(problems), "ERROR")
             raise RuntimeError("The tunnel opened but the agent host did not answer correctly: " + "; ".join(problems)[:240])
         checks.append(f"ok  public address answers via {tun.provider}")
+        display_card(pairing_card.progress_card(3, time.monotonic() - t0, note="Checking the terminal connection (WebSocket)..."))
+        ok_ws, ws_problems = selfcheck.check_ws_with_retry(tun.url, token, session_id)
+        if not ok_ws:
+            checks.append("FAIL websocket: " + "; ".join(ws_problems))
+            log.note("websocket check through tunnel failed: " + "; ".join(ws_problems), "ERROR")
+            raise RuntimeError("The tunnel answers web requests but not the live terminal connection: " + "; ".join(ws_problems)[:240])
+        checks.append(f"ok  terminal WebSocket works via {tun.provider}")
         if idle_recheck:
             display_card(pairing_card.progress_card(3, time.monotonic() - t0, note="Re-checking after a pause (catches stale connections)..."))
             ok, problems = selfcheck.check_after_idle(tun.url, token, session_id, idle=idle_recheck)

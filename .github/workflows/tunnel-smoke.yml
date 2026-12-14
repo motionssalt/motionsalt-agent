@@ -5,6 +5,9 @@ on:
     branches: [ main ]
     paths:
       - 'backend/agyhost/tunnel*.py'
+      - 'backend/agyhost/terminal.py'
+      - 'backend/agyhost/server.py'
+      - 'backend/tests/fake_tui.py'
       - 'backend/agyhost/colab.py'
       - 'backend/agyhost/pairing_card.py'
       - 'backend/agyhost/supervisor.py'

@@ -293,6 +293,12 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
             await websocket.close(code=4401)
             return
         qp = websocket.query_params
+        if qp.get("probe"):
+            # Readiness probe: proves the WebSocket upgrade works end to end (tunnel included) without starting agy.
+            await websocket.accept()
+            await websocket.send_json({"t": "probe", "ok": True, "session_id": session_id})
+            await websocket.close()
+            return
         cols, rows = clamp_size(qp.get("cols"), qp.get("rows"))
         since = qp.get("since")
         since_n = int(since) if since and since.isdigit() else None
