@@ -177,7 +177,7 @@ def create_starlette_app(
         if not path:
             raise HTTPException(status_code=400, detail="Missing path query parameter")
         try:
-            target = await asyncio.to_thread(termfiles.safe_resolve, tm.cwd, path)
+            target = await asyncio.to_thread(termfiles.resolve_inside, tm.cwd, path)
         except termfiles.PathEscape as e:
             raise HTTPException(status_code=400, detail=str(e))
         if not target.exists():
