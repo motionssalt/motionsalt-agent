@@ -19,6 +19,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import com.motionsalt.agent.ui.AgentViewModel
 import com.motionsalt.agent.ui.AppRoot
+import com.motionsalt.agent.ui.AppRoute
 import com.motionsalt.core.AlertTarget
 import java.util.UUID
 
@@ -54,7 +55,11 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
         if (!uris.isNullOrEmpty()) {
-            vm.addAttachments(uris)
+            if (vm.ui.value.route == AppRoute.Terminal) {
+                vm.uploadTerminalAttachments(uris)
+            } else {
+                vm.addAttachments(uris)
+            }
         }
     }
 
@@ -66,8 +71,13 @@ class MainActivity : ComponentActivity() {
         if (destUri != null && relPath != null) {
             val out = runCatching { contentResolver.openOutputStream(destUri) }.getOrNull()
             if (out != null) {
-                vm.saveWorkspaceFileToStream(relPath, out) { ok, msg ->
+                val cb: (Boolean, String) -> Unit = { _, msg ->
                     Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                }
+                if (vm.ui.value.route == AppRoute.Terminal) {
+                    vm.downloadTerminalFileTo(relPath, out, cb)
+                } else {
+                    vm.saveWorkspaceFileToStream(relPath, out, cb)
                 }
             }
         }
@@ -120,7 +130,9 @@ class MainActivity : ComponentActivity() {
                 },
                 onExportFile = { relPath ->
                     pendingExportPath = relPath
-                    val suggested = relPath.substringAfterLast('/')
+                    val entry = vm.ui.value.terminalFiles.firstOrNull { it.path == relPath }
+                    val base = relPath.substringAfterLast('/')
+                    val suggested = if (entry?.isDir == true && !base.endsWith(".zip")) "$base.zip" else base
                     exportSafLauncher.launch(suggested)
                 },
                 onDarkBars = { lightBars ->

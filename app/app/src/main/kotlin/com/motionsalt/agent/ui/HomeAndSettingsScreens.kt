@@ -71,9 +71,9 @@ fun HomeScreen(
             TopAppBar(
                 title = { Text("MOTIONSALT Agent") },
                 actions = {
-                    if (ui.currentChatId != null) {
-                        TextButton(onClick = { vm.navigate(AppRoute.Chat) }) {
-                            Text("Chat")
+                    if (ui.liveSession) {
+                        TextButton(onClick = { vm.returnToTerminal() }) {
+                            Text("Terminal")
                         }
                     }
                     IconButton(onClick = { vm.navigate(AppRoute.Settings) }) {
@@ -116,6 +116,7 @@ fun HomeScreen(
                     colabSessionActive = ui.colab.isSessionActive,
                     hasColabWebView = ui.colab.hasWebView,
                     phaseIsIdle = ui.phase == ConnectionPhase.Disconnected,
+                    hasError = ui.errorText != null,
                 )
             ) {
                 Surface(
@@ -197,8 +198,8 @@ fun HomeScreen(
                 }
             }
 
-            if (SessionNavigation.showReturnToChat(ui.liveSession)) {
-                ReturnToChatButton(onClick = { vm.returnToChat() })
+            if (SessionNavigation.showReturnToTerminal(ui.liveSession)) {
+                ReturnToTerminalButton(onClick = { vm.returnToTerminal() })
             }
 
             Row(
@@ -233,7 +234,13 @@ fun HomeScreen(
                     AccountRow(
                         account = account,
                         live = ui.liveSession && ui.liveAccountId == account.id,
-                        onOpenChats = { vm.openChatsFor(account) },
+                        onOpenChats = {
+                            if (ui.liveSession && ui.liveAccountId == account.id) {
+                                vm.returnToTerminal()
+                            } else {
+                                vm.openAccountColab(account)
+                            }
+                        },
                         onOpenColab = { vm.openAccountColab(account) },
                         onDelete = { deleteTarget = account },
                     )
@@ -339,7 +346,7 @@ fun SettingsScreen(
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = {
-                        vm.navigate(if (ui.currentChatId != null) AppRoute.Chat else AppRoute.Home)
+                        vm.navigate(if (ui.liveSession || ui.phase == ConnectionPhase.Error) AppRoute.Terminal else AppRoute.Home)
                     }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
@@ -434,6 +441,39 @@ fun SettingsScreen(
                 Text("Open app battery settings")
             }
 
+            if (ui.termSessionStatus != null || ui.liveSession) {
+                HorizontalDivider()
+                Text("Terminal Persistence", style = MaterialTheme.typography.titleMedium)
+                val ts = ui.termSessionStatus
+                if (ts != null) {
+                    Text(
+                        text = buildString {
+                            append("Saved credentials: ${if (ts.hasCredentials) "Present" else "Not found yet"}\n")
+                            append("Working folder: ${ts.workdir.ifBlank { "(default)" }}\n")
+                            if (ts.restored.isNotEmpty()) {
+                                append("Restored this session: auth=${ts.restored["auth"] ?: 0}, conv=${ts.restored["conv"] ?: 0}, work=${ts.restored["work"] ?: 0}\n")
+                            }
+                            if (ts.lastSaved.isNotEmpty()) {
+                                append("Saved parts: ${ts.lastSaved.keys.joinToString(", ")}\n")
+                            }
+                            if (ts.lastError.isNotBlank()) {
+                                append("Last save note: ${ts.lastError}")
+                            }
+                        }.trim(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { vm.saveTerminalStateNow() }, enabled = ui.liveSession) {
+                        Text("Save state now")
+                    }
+                    OutlinedButton(onClick = { vm.refreshTerminalPersistence() }, enabled = ui.liveSession) {
+                        Text("Refresh")
+                    }
+                }
+            }
+
             HorizontalDivider()
 
             Text("About", style = MaterialTheme.typography.titleMedium)
@@ -455,11 +495,14 @@ fun SettingsScreen(
 
 
 @Composable
-fun ReturnToChatButton(onClick: () -> Unit) {
+fun ReturnToTerminalButton(onClick: () -> Unit) {
     Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Text("Return to chat")
+        Text("Return to terminal")
     }
 }
+
+@Composable
+fun ReturnToChatButton(onClick: () -> Unit) = ReturnToTerminalButton(onClick)
 
 @Composable
 fun AccountRow(
@@ -497,7 +540,7 @@ fun AccountRow(
                 }
             }
             OutlinedButton(onClick = onOpenChats, modifier = Modifier.fillMaxWidth()) {
-                Text("Open chats")
+                Text(if (live) "Return to terminal" else "Launch Colab")
             }
         }
     }

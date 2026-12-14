@@ -8,6 +8,7 @@ import com.motionsalt.core.HttpTrace
 import com.motionsalt.core.ModelInfo
 import com.motionsalt.core.Pairing
 import com.motionsalt.core.ProjectFileEntry
+import com.motionsalt.core.TerminalProtocol
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -20,6 +21,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.io.OutputStream
+import okio.ByteString
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -38,6 +40,35 @@ data class OpenChatResult(
     val models: List<ModelInfo>,
     val events: List<AgentEvent>,
     val files: List<ProjectFileEntry>,
+)
+
+data class TerminalSessionResult(
+    val restored: Map<String, Int>,
+    val lastSaved: Map<String, Long>,
+    val lastError: String,
+    val hasCredentials: Boolean,
+    val workdir: String,
+)
+
+data class TerminalFileItem(
+    val name: String,
+    val isDir: Boolean,
+    val sizeBytes: Long,
+    val mtimeSec: Long,
+    val path: String,
+)
+
+data class TerminalFilesListing(
+    val root: String,
+    val path: String,
+    val items: List<TerminalFileItem>,
+)
+
+data class TerminalUploadResult(
+    val path: String,
+    val name: String,
+    val sizeBytes: Long,
+    val typed: Boolean,
 )
 
 class ApiException(val statusCode: Int, message: String) : IOException(message)
@@ -256,6 +287,136 @@ class AgentApiClient(
                     onClosed(t.message ?: "Connection closed")
                 }
             },
+        )
+    }
+
+    // ---- Terminal Mode API ---------------------------------------------------------------
+
+    fun openTerminalSession(pat: String, accountId: String, dataRepo: String): TerminalSessionResult {
+        val body = JSONObject()
+            .put("github_pat", pat)
+            .put("account_id", accountId)
+            .put("data_repo", dataRepo)
+            .toString()
+            .toRequestBody(jsonMedia)
+        val res = execJson(reqBuilder("/api/v1/term/session").post(body).build())
+        return parseTerminalSession(res)
+    }
+
+    fun termPersistStatus(): TerminalSessionResult {
+        return parseTerminalSession(execJson(reqBuilder("/api/v1/term/persist").get().build()))
+    }
+
+    fun saveTerminalStateNow(): Map<String, String> {
+        val res = execJson(reqBuilder("/api/v1/term/persist/save").post("{}".toRequestBody(jsonMedia)).build())
+        val saved = res.optJSONObject("saved") ?: return emptyMap()
+        return saved.keys().asSequence().associateWith { saved.optString(it) }
+    }
+
+    fun termStart(cols: Int, rows: Int, restart: Boolean = false): JSONObject {
+        val body = JSONObject()
+            .put("cols", cols)
+            .put("rows", rows)
+            .put("restart", restart)
+            .toString()
+            .toRequestBody(jsonMedia)
+        return execJson(reqBuilder("/api/v1/term/start").post(body).build())
+    }
+
+    fun termStop() {
+        execJson(reqBuilder("/api/v1/term/stop").post("{}".toRequestBody(jsonMedia)).build())
+    }
+
+    fun uploadTerminalFile(filename: String, bytes: ByteArray, mimeType: String, typePath: Boolean = true): TerminalUploadResult {
+        val part = bytes.toRequestBody(mimeType.toMediaType())
+        val multi = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("file", filename, part)
+            .build()
+        val res = execJson(reqBuilder("/api/v1/term/upload?type=$typePath").post(multi).build())
+        return TerminalUploadResult(
+            path = res.optString("path"),
+            name = res.optString("name", filename),
+            sizeBytes = res.optLong("size", bytes.size.toLong()),
+            typed = res.optBoolean("typed", false),
+        )
+    }
+
+    fun listTerminalFiles(relPath: String = ""): TerminalFilesListing {
+        val encoded = URLEncoder.encode(relPath, "UTF-8")
+        val res = execJson(reqBuilder("/api/v1/term/files?path=$encoded").get().build())
+        val arr = res.optJSONArray("items") ?: JSONArray()
+        val items = (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let {
+                TerminalFileItem(
+                    name = it.optString("name"),
+                    isDir = it.optBoolean("dir", false),
+                    sizeBytes = it.optLong("size", 0L),
+                    mtimeSec = it.optLong("mtime", 0L),
+                    path = it.optString("path"),
+                )
+            }
+        }
+        return TerminalFilesListing(
+            root = res.optString("root"),
+            path = res.optString("path"),
+            items = items,
+        )
+    }
+
+    fun downloadTerminalFileTo(relPath: String, out: OutputStream) {
+        val encoded = URLEncoder.encode(relPath, "UTF-8")
+        val req = reqBuilder("/api/v1/term/files/download?path=$encoded").get().build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw ApiException(resp.code, "Could not download file (HTTP ${resp.code})")
+            val body = resp.body ?: throw IOException("Empty file response")
+            body.byteStream().use { inp -> inp.copyTo(out) }
+        }
+    }
+
+    fun connectTerminalWebSocket(
+        cols: Int,
+        rows: Int,
+        since: Long? = null,
+        onBytes: (ByteArray) -> Unit,
+        onText: (String) -> Unit,
+        onClosed: (String?) -> Unit,
+    ): WebSocket {
+        val wsUrl = TerminalProtocol.buildWsUrl(baseUrl, pairing.token, cols, rows, since)
+        val req = Request.Builder().url(wsUrl).build()
+        return http.newWebSocket(
+            req,
+            object : WebSocketListener() {
+                override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                    onBytes(bytes.toByteArray())
+                }
+
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    onText(text)
+                }
+
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    onClosed(reason.takeIf { it.isNotBlank() })
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    onClosed(t.message ?: "Connection closed")
+                }
+            },
+        )
+    }
+
+    private fun parseTerminalSession(res: JSONObject): TerminalSessionResult {
+        val restObj = res.optJSONObject("restored") ?: JSONObject()
+        val restored = restObj.keys().asSequence().associateWith { restObj.optInt(it, 0) }
+        val savedObj = res.optJSONObject("last_saved") ?: JSONObject()
+        val lastSaved = savedObj.keys().asSequence().associateWith { savedObj.optLong(it, 0L) }
+        return TerminalSessionResult(
+            restored = restored,
+            lastSaved = lastSaved,
+            lastError = res.optString("last_error"),
+            hasCredentials = res.optBoolean("has_credentials", false),
+            workdir = res.optString("workdir"),
         )
     }
 

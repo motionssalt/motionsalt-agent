@@ -11,6 +11,8 @@ import com.motionsalt.agent.SessionService
 import com.motionsalt.agent.colab.ColabHostManager
 import com.motionsalt.agent.colab.ColabHostState
 import com.motionsalt.agent.data.AgentApiClient
+import com.motionsalt.agent.data.TerminalFileItem
+import com.motionsalt.agent.data.TerminalSessionResult
 import com.motionsalt.agent.data.ApiException
 import com.motionsalt.agent.data.GitHubDataRepoClient
 import com.motionsalt.agent.data.ThemeChoice
@@ -53,6 +55,7 @@ data class PendingAttachment(
 
 enum class AppRoute {
     Home,
+    Terminal,
     Chat,
     Settings,
 }
@@ -92,6 +95,12 @@ data class AgentUiState(
     val offline: Boolean = false,
     val connectOffer: Boolean = false,
     val pendingDraft: String = "",
+    val terminalFiles: List<TerminalFileItem> = emptyList(),
+    val terminalFilesPath: String = "",
+    val terminalFilesRoot: String = "",
+    val loadingFiles: Boolean = false,
+    val uploadingFiles: Boolean = false,
+    val termSessionStatus: TerminalSessionResult? = null,
 )
 
 class AgentViewModel(app: Application) : AndroidViewModel(app) {
@@ -117,6 +126,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         onPairingCode = { code -> connectWithCode(code) },
         onDisconnectAlert = { reason, _ ->
             api = null
+            terminal.disconnect()
             _ui.update { it.copy(errorText = "Colab disconnected: $reason", phase = ConnectionPhase.Disconnected, liveSession = false, liveAccountId = null) }
         },
     )
@@ -126,6 +136,14 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private var wsReconnectJob: Job? = null
     private var activeAccountId: String? = prefs.selectedAccountId
     private val diagNotes = ArrayDeque<String>()
+
+    var onOpenExternalUrl: ((String) -> Unit)? = null
+
+    val terminal = TerminalWebViewController(
+        scope = viewModelScope,
+        onOpenUrl = { url -> onOpenExternalUrl?.invoke(url) },
+        onNote = { msg -> note(msg) },
+    )
 
     private fun note(msg: String) {
         synchronized(diagNotes) {
@@ -275,7 +293,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (SessionNavigation.colabLaunch(api != null, colabHost.state.value.isSessionActive) == ColabLaunch.ReturnToLiveSession && api != null) {
             note("openAccountColab ignored: a live session exists")
-            _ui.update { it.copy(route = AppRoute.Chat, statusBanner = "A session is already running, so you were taken back to it. Stop it first to start a new one.") }
+            _ui.update { it.copy(route = AppRoute.Terminal, statusBanner = "A session is already running, so you were taken back to it. Stop it first to start a new one.") }
             return
         }
         activeAccountId = account.id
@@ -338,7 +356,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 phase = ConnectionPhase.ConnectingBackend,
                 statusText = "Connecting to Colab backend...",
                 errorText = null,
-                route = AppRoute.Chat,
+                route = AppRoute.Terminal,
             )
         }
 
@@ -346,27 +364,37 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 val client = AgentApiClient(pairing) { note(it) }
                 note("connecting to backend at ${runCatching { java.net.URI(pairing.url).host }.getOrNull()}")
-                client.health()
-                _ui.update { it.copy(phase = ConnectionPhase.RestoringAuth, statusText = "Restoring account login...") }
-                val init = client.initSession(pat, acctId, _ui.value.dataRepo)
-                note("session init ok: signedIn=${init.signedIn} restored=${init.restoredAuth} agy=${init.agyVersion}")
+                val h = client.health()
+                val agyVer = h.optString("agy_version", "unknown")
+                _ui.update { it.copy(phase = ConnectionPhase.RestoringAuth, statusText = "Restoring account login & workspace...") }
+                val termSess = client.openTerminalSession(pat, acctId, _ui.value.dataRepo)
+                note("term/session ok: creds=${termSess.hasCredentials} restored=${termSess.restored}")
                 api = client
-                _ui.update { it.copy(liveSession = true, liveAccountId = acctId, offline = false) }
-                openWebSocket(client)
-
-                if (!init.signedIn) {
-                    val started = runCatching { client.startLogin() }
-                    _ui.update {
-                        it.copy(
-                            phase = ConnectionPhase.NeedsAntigravitySignIn,
-                            statusText = "Antigravity sign-in required",
-                            agyVersion = init.agyVersion,
-                            loginUrl = started.getOrNull(),
-                            loginError = started.exceptionOrNull()?.let { e -> friendly(e) + " Tap \"New link\" to try again." },
-                        )
-                    }
-                } else {
-                    finishConnectedSetup(client, init.models, init.agyVersion, init.restoredAuth)
+                val restoredSummary = buildList {
+                    if ((termSess.restored["auth"] ?: 0) > 0) add("credentials")
+                    if ((termSess.restored["conv"] ?: 0) > 0) add("conversations")
+                    if ((termSess.restored["work"] ?: 0) > 0) add("workspace")
+                }
+                val banner = when {
+                    restoredSummary.isNotEmpty() -> "Restored ${restoredSummary.joinToString(", ")} from your private data repo."
+                    !termSess.hasCredentials -> "No saved Antigravity login yet. Use the sign-in menu or link in the terminal."
+                    else -> null
+                }
+                _ui.update {
+                    it.copy(
+                        phase = ConnectionPhase.Ready,
+                        statusText = "Connected",
+                        agyVersion = agyVer,
+                        liveSession = true,
+                        liveAccountId = acctId,
+                        offline = false,
+                        termSessionStatus = termSess,
+                        terminalFilesRoot = termSess.workdir,
+                        statusBanner = banner,
+                    )
+                }
+                withContext(Dispatchers.Main) {
+                    terminal.attachClient(client)
                 }
             }.onFailure { exc ->
                 val msg = friendly(exc)
@@ -566,6 +594,138 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     /** "Return to chat": a live session exists, so just show it. */
     fun returnToChat() {
         _ui.update { it.copy(route = AppRoute.Chat) }
+    }
+
+    fun returnToTerminal() {
+        _ui.update { it.copy(route = AppRoute.Terminal) }
+    }
+
+    fun uploadTerminalAttachments(uris: List<Uri>) {
+        val client = api ?: run {
+            _ui.update { it.copy(errorText = "Connect to Colab first before attaching files.") }
+            return
+        }
+        val cr = msaApp.contentResolver
+        _ui.update { it.copy(uploadingFiles = true, statusBanner = "Uploading ${uris.size} file(s)...") }
+        viewModelScope.launch(Dispatchers.IO) {
+            val uploaded = mutableListOf<String>()
+            var lastErr: String? = null
+            for (uri in uris) {
+                var name = "upload"
+                runCatching {
+                    cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) {
+                            val ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (ni >= 0) name = c.getString(ni) ?: name
+                        }
+                    }
+                }
+                val mime = cr.getType(uri) ?: "application/octet-stream"
+                runCatching {
+                    val bytes = cr.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw java.io.IOException("Could not read selected file")
+                    val res = client.uploadTerminalFile(name, bytes, mime, typePath = true)
+                    uploaded += res.name
+                }.onFailure { e ->
+                    lastErr = friendly(e)
+                }
+            }
+            val banner = when {
+                uploaded.isNotEmpty() && lastErr == null -> "Uploaded ${uploaded.joinToString(", ")} and typed path into terminal."
+                uploaded.isNotEmpty() -> "Uploaded ${uploaded.joinToString(", ")}; some failed: $lastErr"
+                else -> null
+            }
+            _ui.update {
+                it.copy(
+                    uploadingFiles = false,
+                    statusBanner = banner,
+                    errorText = if (uploaded.isEmpty()) (lastErr ?: "Upload failed") else it.errorText,
+                )
+            }
+            if (_ui.value.showFilesSheet) {
+                refreshTerminalFiles(_ui.value.terminalFilesPath)
+            }
+        }
+    }
+
+    fun openTerminalFilesSheet() {
+        _ui.update { it.copy(showFilesSheet = true) }
+        refreshTerminalFiles(_ui.value.terminalFilesPath)
+    }
+
+    fun refreshTerminalFiles(relPath: String = "") {
+        val client = api ?: return
+        _ui.update { it.copy(loadingFiles = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { client.listTerminalFiles(relPath) }
+                .onSuccess { listing ->
+                    _ui.update {
+                        it.copy(
+                            loadingFiles = false,
+                            terminalFilesRoot = listing.root,
+                            terminalFilesPath = listing.path,
+                            terminalFiles = listing.items,
+                        )
+                    }
+                }
+                .onFailure { e ->
+                    _ui.update { it.copy(loadingFiles = false, errorText = friendly(e)) }
+                }
+        }
+    }
+
+    fun insertTerminalPath(relPath: String) {
+        val rootDir = _ui.value.terminalFilesRoot.trimEnd('/')
+        val full = if (rootDir.isNotEmpty()) "$rootDir/$relPath" else relPath
+        val quoted = if (Regex("[A-Za-z0-9._/@:+=,-]+").matches(full)) {
+            full
+        } else {
+            "'" + full.replace("'", "'\\''") + "'"
+        }
+        terminal.sendRawText("$quoted ")
+        terminal.focusTerminal()
+    }
+
+    fun downloadTerminalFileTo(relPath: String, out: OutputStream, onDone: (Boolean, String) -> Unit) {
+        val client = api ?: return onDone(false, "Not connected")
+        viewModelScope.launch(Dispatchers.IO) {
+            val res = runCatching {
+                out.use { stream -> client.downloadTerminalFileTo(relPath, stream) }
+            }
+            withContext(Dispatchers.Main) {
+                if (res.isSuccess) {
+                    onDone(true, "Saved $relPath")
+                } else {
+                    onDone(false, res.exceptionOrNull()?.message ?: "Save failed")
+                }
+            }
+        }
+    }
+
+    fun refreshTerminalPersistence() {
+        val client = api ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { client.termPersistStatus() }
+                .onSuccess { st -> _ui.update { it.copy(termSessionStatus = st) } }
+        }
+    }
+
+    fun saveTerminalStateNow() {
+        val client = api ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val saved = client.saveTerminalStateNow()
+                val st = client.termPersistStatus()
+                _ui.update {
+                    it.copy(
+                        termSessionStatus = st,
+                        statusBanner = if (saved.isEmpty()) "Everything is already up to date." else "Saved: ${saved.keys.joinToString(", ")}.",
+                    )
+                }
+            }.onFailure { e ->
+                _ui.update { it.copy(errorText = friendly(e)) }
+            }
+        }
     }
 
     /** "Open chats" on an account: live session if it is this account's, otherwise history read from the data repo. */
@@ -860,6 +1020,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     fun disconnectAll(stopColab: Boolean) {
         wsReconnectJob?.cancel()
         webSocket?.close(1000, "user_disconnect")
+        terminal.disconnect()
         webSocket = null
         val client = api
         api = null

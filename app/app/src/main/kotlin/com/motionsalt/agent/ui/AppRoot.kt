@@ -36,6 +36,9 @@ fun AppRoot(
     LaunchedEffect(isDark) {
         onDarkBars(!isDark)
     }
+    LaunchedEffect(onOpenLoginUrl) {
+        vm.onOpenExternalUrl = onOpenLoginUrl
+    }
 
     MsaTheme(choice = ui.themeChoice) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -69,6 +72,13 @@ fun AppRoot(
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         when (ui.route) {
                             AppRoute.Home -> HomeScreen(ui = ui, vm = vm)
+                            AppRoute.Terminal -> TerminalScreen(
+                                ui = ui,
+                                vm = vm,
+                                onPickAttachments = onPickAttachments,
+                                onOpenExternalUrl = onOpenLoginUrl,
+                                onExportFile = onExportFile,
+                            )
                             AppRoute.Chat -> ChatScreen(
                                 ui = ui,
                                 vm = vm,

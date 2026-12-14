@@ -400,8 +400,8 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
         sess.resize(cols, rows)
         q, replay, seq, partial = sess.subscribe(since_n)
         await websocket.send_json({"t": "hello", "alive": sess.alive, "pid": sess.pid, "seq": seq,
-                                   "cols": sess.cols, "rows": sess.rows, "partial": partial,
-                                   "tmux": terminal.uses_tmux})
+                                   "replay_bytes": len(replay), "cols": sess.cols, "rows": sess.rows,
+                                   "partial": partial, "tmux": terminal.uses_tmux})
         if replay:
             await websocket.send_bytes(replay)
         if sess.alive and since_n is not None:
