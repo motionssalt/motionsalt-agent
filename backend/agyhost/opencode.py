@@ -113,10 +113,23 @@ def opencode_argv(opencode_bin: str, *, run_without_asking: bool = True, resume:
     return argv
 
 
+def reload_config_best_effort(opencode_bin: Optional[str] = None, env: Mapping[str, str] | None = None) -> bool:
+    """Best-effort live `opencode reload` so theme/config edits apply without restarting."""
+    b = find_opencode(opencode_bin)
+    if not b:
+        return False
+    try:
+        r = subprocess.run([b, "reload"], capture_output=True, text=True, timeout=5, env=dict(env) if env else None)
+        return r.returncode == 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def prepare_launch(
     manager: Any,
     *,
     run_without_asking: bool = True,
+    theme: str | None = None,
     opencode_bin: Optional[str] = None,
     install_dir: str | Path = DEFAULT_INSTALL_DIR,
 ) -> tuple[list[str], dict[str, str]]:
@@ -137,10 +150,12 @@ def prepare_launch(
         base_url = os.environ.get("MSA_OPENCODE_BASE_URL", "http://127.0.0.1:3001/v1")
         unified_key = os.environ.get("FREELLM_UNIFIED_KEY", "local-unconfigured")
 
+    mode = agentcfg.normalize_theme(theme if theme is not None else getattr(manager, "theme", "dark"))
     cfg_dir = home / ".config" / "opencode"
     cfg_path = agentcfg.write_opencode_config(
-        cfg_dir, base_url, model="auto", run_without_asking=run_without_asking,
+        cfg_dir, base_url, model="auto", run_without_asking=run_without_asking, theme=mode,
     )
+    agentcfg.apply_opencode_theme(home, mode)
     resume = has_saved_sessions(home)
     argv = opencode_argv(bin_path, run_without_asking=run_without_asking, resume=resume)
 
@@ -153,6 +168,7 @@ def prepare_launch(
         "XDG_STATE_HOME": str(home / ".local" / "state"),
         "XDG_CACHE_HOME": str(home / ".cache"),
         "OPENCODE_CONFIG": str(cfg_path),
+        "COLORFGBG": agentcfg.colorfgbg_for_theme(mode),
         "FREELLM_UNIFIED_KEY": unified_key,
     }
     clean_env = agentcfg.scrub_env(raw_env, extra_allow=("FREELLM_UNIFIED_KEY",))

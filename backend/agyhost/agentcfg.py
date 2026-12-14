@@ -118,7 +118,8 @@ def backup_workspace(workdir: str | Path, backup_root: str | Path, keep: int = 5
 
 
 # ---- B4: OpenCode ----------------------------------------------------------------------------------
-def opencode_config(base_url: str, model: str = "auto", run_without_asking: bool = True) -> dict:
+def opencode_config(base_url: str, model: str = "auto", run_without_asking: bool = True,
+                    theme: str = "dark") -> dict:
     """opencode.json pointing OpenCode at the local FreeLLMAPI endpoint, no permission prompts.
     The unified key is NOT written here: it reaches OpenCode through the FREELLM_UNIFIED_KEY variable
     of that one process ({env:...} substitution), never a file in the workspace."""
@@ -127,6 +128,7 @@ def opencode_config(base_url: str, model: str = "auto", run_without_asking: bool
         "permission": "allow" if run_without_asking else "ask",
         "autoupdate": False,
         "share": "disabled",
+        "theme": "opencode",
         "provider": {
             "freellm": {
                 "npm": "@ai-sdk/openai-compatible",
@@ -140,11 +142,11 @@ def opencode_config(base_url: str, model: str = "auto", run_without_asking: bool
 
 
 def write_opencode_config(config_dir: str | Path, base_url: str, model: str = "auto",
-                          run_without_asking: bool = True) -> Path:
+                          run_without_asking: bool = True, theme: str = "dark") -> Path:
     d = Path(config_dir)
     d.mkdir(parents=True, exist_ok=True)
     p = d / "opencode.json"
-    _atomic_write(p, opencode_config(base_url, model, run_without_asking=run_without_asking))
+    _atomic_write(p, opencode_config(base_url, model, run_without_asking=run_without_asking, theme=theme))
     return p
 
 
@@ -157,3 +159,56 @@ def probe_agy_help(agy_bin: str, env: Mapping[str, str] | None = None) -> str:
         return (r.stdout or "") + (r.stderr or "")
     except Exception:  # noqa: BLE001
         return ""
+
+
+def normalize_theme(theme: str | None) -> str:
+    """Normalize app theme mode to 'light' or 'dark'."""
+    val = (theme or "dark").strip().lower()
+    return "light" if val == "light" else "dark"
+
+
+def colorfgbg_for_theme(theme: str | None) -> str:
+    """Standard terminal COLORFGBG hint so TUIs pick readable colors on launch."""
+    return "0;15" if normalize_theme(theme) == "light" else "15;0"
+
+
+def read_agy_model(home: str | Path) -> str:
+    """Return the model stored in agy's settings.json, or '' if unset."""
+    cur = _read_json(Path(home) / AGY_SETTINGS_REL)
+    for k in ("model", "selectedModel", "defaultModel"):
+        v = cur.get(k)
+        if isinstance(v, str) and v.strip():
+            return v.strip()
+    return ""
+
+
+def apply_opencode_theme(home: str | Path, theme: str | None) -> dict:
+    """Apply light/dark theme to OpenCode v2.5.1 config & live state files (A8).
+
+    Verified against OpenCode v2.5.1 binary:
+      - ~/.config/opencode/tui.json: theme ('opencode' supports light & dark) + theme_mode
+      - ~/.local/state/opencode/kv.json: theme_mode ('light' | 'dark')
+      - ~/.config/opencode/opencode.json: theme ('opencode') merged if present
+    """
+    mode = normalize_theme(theme)
+    h = Path(home)
+    cfg_dir = h / ".config" / "opencode"
+    state_dir = h / ".local" / "state" / "opencode"
+    tui_path = cfg_dir / "tui.json"
+    tui = _read_json(tui_path)
+    tui["theme"] = tui.get("theme") if tui.get("theme") in ("opencode", "github") else "opencode"
+    tui["theme_mode"] = mode
+    _atomic_write(tui_path, tui)
+
+    kv_path = state_dir / "kv.json"
+    kv = _read_json(kv_path)
+    kv["theme_mode"] = mode
+    _atomic_write(kv_path, kv)
+
+    oc_path = cfg_dir / "opencode.json"
+    if oc_path.exists():
+        oc = _read_json(oc_path)
+        oc["theme"] = tui["theme"]
+        _atomic_write(oc_path, oc)
+
+    return {"theme": tui["theme"], "theme_mode": mode, "tui_path": str(tui_path), "kv_path": str(kv_path)}

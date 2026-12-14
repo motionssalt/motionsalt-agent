@@ -19,6 +19,8 @@ import tarfile
 import tempfile
 import threading
 import time
+import http.client
+import http.server
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
@@ -231,6 +233,148 @@ def _http_json(url: str, *, method: str = "GET", body: dict | None = None,
         return resp.status, json.loads(raw) if raw else {}
 
 
+
+_IGNORED_ROUTED_VIA = {"", "cache", "idempotency"}
+
+
+class RoutedViaProxy:
+    """Loopback-only streaming reverse proxy capturing FreeLLMAPI's X-Routed-Via header (A7)."""
+
+    def __init__(
+        self,
+        upstream_host: str,
+        upstream_port: int,
+        *,
+        on_routed_via: Callable[[str], None] = lambda v: None,
+    ):
+        self.upstream_host = _require_loopback(upstream_host)
+        self.upstream_port = int(upstream_port)
+        self.on_routed_via = on_routed_via
+        self._lock = threading.RLock()
+        self.last_routed_via: str = ""
+        self.last_routed_at: float = 0.0
+        self._server: Optional[http.server.ThreadingHTTPServer] = None
+        self._thread: Optional[threading.Thread] = None
+        self.port: int = 0
+
+    def _record(self, value: str) -> None:
+        clean = (value or "").strip()
+        if clean.lower() in _IGNORED_ROUTED_VIA:
+            return
+        changed = False
+        with self._lock:
+            self.last_routed_at = time.time()
+            if clean != self.last_routed_via:
+                self.last_routed_via = clean
+                changed = True
+        if changed:
+            try:
+                self.on_routed_via(clean)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def snapshot(self) -> tuple[str, float]:
+        with self._lock:
+            return self.last_routed_via, self.last_routed_at
+
+    def start(self) -> int:
+        proxy = self
+
+        class _Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, fmt, *args):  # noqa: A002
+                return
+
+            def _forward(self) -> None:
+                length = int(self.headers.get("Content-Length") or "0")
+                body = self.rfile.read(length) if length > 0 else None
+                fwd_headers = {}
+                for k, v in self.headers.items():
+                    if k.lower() in ("host", "connection", "transfer-encoding", "keep-alive", "content-length"):
+                        continue
+                    fwd_headers[k] = v
+                fwd_headers["Host"] = f"{proxy.upstream_host}:{proxy.upstream_port}"
+                fwd_headers["Connection"] = "close"
+                if body is not None:
+                    fwd_headers["Content-Length"] = str(len(body))
+                conn = http.client.HTTPConnection(proxy.upstream_host, proxy.upstream_port, timeout=180)
+                try:
+                    conn.request(self.command, self.path, body=body, headers=fwd_headers)
+                    resp = conn.getresponse()
+                    routed = resp.getheader("X-Routed-Via") or ""
+                    if routed:
+                        proxy._record(routed)
+                    self.send_response(resp.status, resp.reason)
+                    is_sse = "text/event-stream" in (resp.getheader("Content-Type") or "").lower()
+                    sent_len = False
+                    for hk, hv in resp.getheaders():
+                        kl = hk.lower()
+                        if kl in ("transfer-encoding", "connection", "keep-alive"):
+                            continue
+                        if is_sse and kl == "content-length":
+                            continue
+                        if kl == "content-length":
+                            sent_len = True
+                        self.send_header(hk, hv)
+                    if not sent_len:
+                        self.send_header("Connection", "close")
+                        self.close_connection = True
+                    self.end_headers()
+                    while True:
+                        chunk = resp.read(4096) if not is_sse else resp.readline()
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                except Exception as exc:  # noqa: BLE001
+                    msg = f'{{"error":{{"message":"proxy error: {type(exc).__name__}"}}}}'.encode("utf-8")
+                    try:
+                        self.send_response(502)
+                        self.send_header("Content-Type", "application/json")
+                        self.send_header("Content-Length", str(len(msg)))
+                        self.send_header("Connection", "close")
+                        self.end_headers()
+                        self.wfile.write(msg)
+                    except Exception:  # noqa: BLE001
+                        pass
+                finally:
+                    try:
+                        conn.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+
+            do_GET = _forward
+            do_POST = _forward
+            do_PUT = _forward
+            do_DELETE = _forward
+            do_PATCH = _forward
+            do_OPTIONS = _forward
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+        srv.daemon_threads = True
+        self._server = srv
+        self.port = int(srv.server_address[1])
+        t = threading.Thread(target=srv.serve_forever, daemon=True, name="msa-freellm-routed-proxy")
+        t.start()
+        self._thread = t
+        return self.port
+
+    def stop(self) -> None:
+        srv = self._server
+        self._server = None
+        if srv is not None:
+            try:
+                srv.shutdown()
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                srv.server_close()
+            except Exception:  # noqa: BLE001
+                pass
+        self.port = 0
+
+
 class FreeLLMService:
     """Manages a single local FreeLLMAPI daemon bound strictly to 127.0.0.1."""
 
@@ -268,6 +412,8 @@ class FreeLLMService:
         self._applied_keys: dict[str, str] = {}
         self._allow_custom: bool = False
         self._tail: list[str] = []
+        self._routed_proxy: Optional[RoutedViaProxy] = None
+        self._on_routed_via: Optional[Callable[[str], None]] = None
 
     def _load_or_create_enc_key(self) -> str:
         self.state_dir.mkdir(parents=True, exist_ok=True)
@@ -291,7 +437,20 @@ class FreeLLMService:
 
     @property
     def openai_base_url(self) -> str:
+        with self._lock:
+            p = self._routed_proxy
+            if p is not None and p.port > 0:
+                return f"http://{self.host}:{p.port}/v1"
         return f"http://{self.host}:{self.port}/v1"
+
+    def set_routed_via_callback(self, cb: Optional[Callable[[str], None]]) -> None:
+        with self._lock:
+            self._on_routed_via = cb
+
+    @property
+    def last_routed_via(self) -> str:
+        with self._lock:
+            return self._routed_proxy.last_routed_via if self._routed_proxy else ""
 
     @property
     def unified_key(self) -> str:
@@ -440,7 +599,15 @@ class FreeLLMService:
             self._session_token = tok
             self._unified_key = ukey
             self._applied_keys = dict(clean_keys)
-        self.log(f"FreeLLMAPI {FREELLM_TAG} ready on 127.0.0.1:{self.port} ({len(clean_keys)} provider keys)", "INFO")
+        proxy = RoutedViaProxy(
+            self.host,
+            self.port,
+            on_routed_via=lambda val: (self._on_routed_via(val) if self._on_routed_via else None),
+        )
+        proxy.start()
+        with self._lock:
+            self._routed_proxy = proxy
+        self.log(f"FreeLLMAPI {FREELLM_TAG} ready on 127.0.0.1:{self.port} (proxy :{proxy.port}, {len(clean_keys)} provider keys)", "INFO")
         return ukey
 
     def sync_keys(self, provider_keys: Mapping[str, str] | None) -> int:
@@ -506,8 +673,12 @@ class FreeLLMService:
 
     def stop(self) -> None:
         with self._lock:
+            proxy = self._routed_proxy
+            self._routed_proxy = None
             proc = self._proc
             self._proc = None
+        if proxy is not None:
+            proxy.stop()
         if proc is not None and proc.poll() is None:
             proc.terminate()
             try:
@@ -526,4 +697,6 @@ class FreeLLMService:
                 "base_url": self.openai_base_url,
                 "providers": sorted(self._applied_keys.keys()),
                 "has_unified_key": bool(self._unified_key),
+                "last_routed_via": self._routed_proxy.last_routed_via if self._routed_proxy else "",
+                "last_routed_at": self._routed_proxy.last_routed_at if self._routed_proxy else 0.0,
             }

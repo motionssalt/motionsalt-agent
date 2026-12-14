@@ -79,8 +79,9 @@ def _default_terminal(manager, agy_bin, work_dir):
 
     def argv():
         run_free = getattr(getattr(manager, "term_state", None), "run_without_asking", True)
+        theme = getattr(manager, "theme", "dark")
         if getattr(manager, "selected_agent", "agy") == "opencode":
-            oc_argv, oc_env = opencode.prepare_launch(manager, run_without_asking=run_free)
+            oc_argv, oc_env = opencode.prepare_launch(manager, run_without_asking=run_free, theme=theme)
             launch_state["env"] = oc_env
             return oc_argv
         launch_state["env"] = None
@@ -90,9 +91,11 @@ def _default_terminal(manager, agy_bin, work_dir):
         return agentcfg.agy_argv(agy_bin, run_free, cache["help"])
 
     def env():
+        theme = getattr(manager, "theme", "dark")
         if getattr(manager, "selected_agent", "agy") == "opencode" and launch_state["env"] is not None:
-            return agy_terminal_env(launch_state["env"], extra_allow=("FREELLM_UNIFIED_KEY",))
-        return agy_terminal_env(manager.env())
+            return agy_terminal_env({**launch_state["env"], "COLORFGBG": agentcfg.colorfgbg_for_theme(theme)},
+                                    extra_allow=("FREELLM_UNIFIED_KEY",))
+        return agy_terminal_env({**manager.env(), "COLORFGBG": agentcfg.colorfgbg_for_theme(theme)})
 
     return TerminalManager(
         argv,

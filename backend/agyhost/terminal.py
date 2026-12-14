@@ -291,7 +291,7 @@ def find_tmux() -> Optional[str]:
 def tmux_conf_text() -> str:
     return "\n".join([
         "set -g status off",
-        "set -g mouse off",
+        "set -g mouse on",
         "set -g escape-time 0",
         "set -g history-limit 50000",
         "set -g default-terminal xterm-256color",
@@ -406,6 +406,25 @@ class TerminalManager:
         async with self._get_lock():
             await self._stop_locked()
 
+    def capture_history(self, lines: int = 2000) -> list[str]:
+        """Capture tmux pane scrollback history (A4) as plain text lines."""
+        if not self.tmux_bin or not self.uses_tmux:
+            return []
+        lim = max(100, min(10000, int(lines)))
+        try:
+            r = subprocess.run(
+                [self.tmux_bin, "-L", self.tmux_socket, "capture-pane", "-p", "-J", "-S", f"-{lim}", "-t", TMUX_SESSION],
+                capture_output=True, text=True, timeout=10,
+            )
+            if r.returncode != 0:
+                return []
+            out = r.stdout.splitlines()
+            while out and not out[-1].strip():
+                out.pop()
+            return out
+        except Exception:  # noqa: BLE001
+            return []
+
     def detach_only(self) -> None:
         """Drop our pty client but leave tmux (and agy) running: what a backend restart does."""
         if self.session is not None:
@@ -420,6 +439,8 @@ def agy_terminal_env(base: dict[str, str], extra_allow: tuple[str, ...] = ()) ->
     env.update({k: v for k, v in base.items() if k not in ("NO_COLOR", "CI")})
     env = scrub_env(env, extra_allow=extra_allow)      # the agent never sees the GitHub PAT or provider keys (B5)
     env.update({"TERM": "xterm-256color", "COLORTERM": "truecolor", "LANG": env.get("LANG") or "C.UTF-8"})
+    if "COLORFGBG" not in env:
+        env["COLORFGBG"] = "15;0"
     return env
 
 

@@ -26,11 +26,13 @@ class SessionInitReq(BaseModel):
     agent: str = "agy"
     teammate: str = ""
     runtime_id: str = ""
+    theme: Optional[str] = None
 
 
 class TermConfigReq(BaseModel):
     run_without_asking: Optional[bool] = None
     agent: Optional[str] = None
+    theme: Optional[str] = None
 
 
 class ProviderTestReq(BaseModel):
@@ -135,6 +137,10 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
     @app.post("/api/v1/session/init")
     async def session_init(req: SessionInitReq):
         log.add_secret(req.github_pat.strip())
+        if req.theme is not None:
+            from . import agentcfg
+            manager.theme = agentcfg.normalize_theme(req.theme)
+            await asyncio.to_thread(agentcfg.apply_opencode_theme, manager.home_dir, manager.theme)
         try:
             return await manager.init_session(req.github_pat, req.account_id, req.data_repo)
         except PublicRepoRefused as e:
@@ -287,8 +293,31 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
         return terminal
 
     @app.get("/api/v1/term/status")
+    def _model_info() -> dict:
+        from . import agentcfg
+        flm = getattr(manager, "freellm", None)
+        routed = ""
+        routed_at = 0.0
+        if flm is not None:
+            st = flm.status()
+            routed = str(st.get("last_routed_via") or "")
+            routed_at = float(st.get("last_routed_at") or 0.0)
+        return {
+            "agent": getattr(manager, "selected_agent", "agy"),
+            "theme": getattr(manager, "theme", "dark"),
+            "routed_via": routed,
+            "routed_at": routed_at,
+            "agy_model": agentcfg.read_agy_model(manager.home_dir) if hasattr(manager, "home_dir") else "",
+        }
+
+    @app.get("/api/v1/term/history")
+    async def term_history(lines: int = 2000):
+        tm = _need_term()
+        hist = await asyncio.to_thread(tm.capture_history, lines)
+        return {"lines": hist, "tmux": tm.uses_tmux}
+
     async def term_status():
-        return {"agent": getattr(manager, "selected_agent", "agy"), **_need_term().status()}
+        return {**_model_info(), **_need_term().status()}
 
     @app.post("/api/v1/term/start")
     async def term_start(req: TermStartReq):
@@ -351,9 +380,15 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
             merged = await st.set_run_without_asking(run_free)
         else:
             merged = await asyncio.to_thread(agentcfg.merge_agy_settings, manager.home_dir, run_free)
+        if req.theme is not None:
+            manager.theme = agentcfg.normalize_theme(req.theme)
+            await asyncio.to_thread(agentcfg.apply_opencode_theme, manager.home_dir, manager.theme)
+            if getattr(manager, "selected_agent", "agy") == "opencode":
+                await asyncio.to_thread(opencode.reload_config_best_effort, getattr(manager, "opencode_bin", None))
         return {
             "ok": True,
             "agent": getattr(manager, "selected_agent", "agy"),
+            "theme": getattr(manager, "theme", "dark"),
             "run_without_asking": run_free,
             "toolPermission": merged.get("toolPermission"),
         }
@@ -391,7 +426,8 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
     async def freellm_status():
         flm = getattr(manager, "freellm", None)
         if flm is None:
-            return {"running": False, "providers": sorted(getattr(manager, "provider_keys", {}).keys())}
+            return {"running": False, "providers": sorted(getattr(manager, "provider_keys", {}).keys()),
+                    "last_routed_via": "", "last_routed_at": 0.0}
         return flm.status()
 
     @app.get("/api/v1/term/persist")
@@ -599,6 +635,19 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
                                    "partial": partial, "tmux": terminal.uses_tmux, "z": use_zlib})
         if replay:
             await websocket.send_bytes(_encode_out(replay))
+        last_model_sig = {"val": None}
+        async def _maybe_send_model():
+            info = _model_info()
+            sig = (info["agent"], info["routed_via"], info["agy_model"])
+            if sig != last_model_sig["val"]:
+                last_model_sig["val"] = sig
+                await websocket.send_json({
+                    "t": "model",
+                    "agent": info["agent"],
+                    "routed_via": info["routed_via"],
+                    "agy_model": info["agy_model"],
+                })
+        await _maybe_send_model()
         # A4: never trigger a full-screen redraw on incremental `since=` reconnects.
 
         async def pump_out():
@@ -606,6 +655,7 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
                 try:
                     kind, val = await asyncio.wait_for(q.get(), timeout=15.0)
                 except asyncio.TimeoutError:
+                    await _maybe_send_model()
                     await websocket.send_json({"t": "ping"})
                     continue
                 if kind == "data":
@@ -622,6 +672,7 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
                             pending_event = (nk, nv)
                             break
                     await websocket.send_bytes(_encode_out(bytes(buf)))
+                    await _maybe_send_model()
                     if pending_event is not None:
                         pk, pv = pending_event
                         if pk == "exit":
