@@ -1,0 +1,20 @@
+=== Smoke 1: Simulated 429 fallback to real SSH provider ===
+Opening tunnel with Cloudflare (HTTP/2) (attempt 1/4)...
+Cloudflare (HTTP/2) failed (rate_limited): ERR quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed
+Skipping Cloudflare (QUIC): Cloudflare already refused the request this round.
+Opening tunnel with Pinggy (attempt 2/4)...
+Tunnel ready via Pinggy.
+Fallback opened: provider=pinggy label=Pinggy url=https://jrwlq-3-42-157-143.run.pinggy-free.link
+PASS authenticated health check via https://jrwlq-3-42-157-143.run.pinggy-free.link (system, session_id=ci_smoke)
+PASS terminal WebSocket round trip via https://jrwlq-3-42-157-143.run.pinggy-free.link
+=== Smoke 2: Real default_chain ===
+cloudflared ready: cloudflared version 2026.12.0 (built 2026-12-03-14:52 UTC)
+Opening tunnel with Cloudflare (HTTP/2) (attempt 1/4)...
+Cloudflare (HTTP/2) failed (rate_limited): quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed
+Skipping Cloudflare (QUIC): Cloudflare already refused the request this round.
+Opening tunnel with Pinggy (attempt 2/4)...
+Tunnel ready via Pinggy.
+Default chain opened: provider=pinggy label=Pinggy url=https://qjznd-3-42-157-143.run.pinggy-free.link
+PASS authenticated health check via https://qjznd-3-42-157-143.run.pinggy-free.link (system, session_id=ci_smoke)
+PASS terminal WebSocket round trip via https://qjznd-3-42-157-143.run.pinggy-free.link
+ALL TUNNEL SMOKE CHECKS PASSED
