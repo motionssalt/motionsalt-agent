@@ -6,15 +6,16 @@ tar -xzf /tmp/wtest/pkg.tgz -C /tmp/wtest
 sudo apt-get update -qq
 sudo apt-get install -y -qq qemu-user-static libc6-arm64-cross
 
-cat > /tmp/wtest/agy-wrap <<WRAP
-#!/usr/bin/env bash
-exec qemu-aarch64-static -L /usr/aarch64-linux-gnu /tmp/wtest/agy.va39 "$@"
-WRAP
-chmod +x /tmp/wtest/agy-wrap
+python3 - <<PY
+from pathlib import Path
+p = Path("/tmp/wtest/agy-wrap")
+p.write_text("#!/usr/bin/env bash\nexec qemu-aarch64-static -L /usr/aarch64-linux-gnu /tmp/wtest/agy.va39 \"$@\"\n")
+p.chmod(0o755)
+PY
 
 echo "=== ACP initialize ==="
 python3 - <<PY
-import json, subprocess, time
+import json, select, subprocess
 p = subprocess.Popen(
     ["/tmp/wtest/agy-wrap", "acp"],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
@@ -22,18 +23,15 @@ p = subprocess.Popen(
 req = json.dumps({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"probe","version":"1"}}})
 p.stdin.write(req + "\n")
 p.stdin.flush()
-line = ""
-import select
 r, _, _ = select.select([p.stdout], [], [], 15)
-if r:
-    line = p.stdout.readline()
+line = p.stdout.readline() if r else ""
 print("ACP_LINE:", line[:500])
 p.terminate()
 _, err = p.communicate(timeout=5)
 print("ACP_ERR:", err[:400])
 PY
 
-echo "=== Interactive PTY TUI (5s) ==="
+echo "=== Interactive PTY TUI (8s) ==="
 python3 - <<PY
 import os, pty, select, fcntl, termios, struct, time, subprocess
 master, slave = pty.openpty()
@@ -60,7 +58,7 @@ while time.monotonic() < deadline:
     if p.poll() is not None:
         break
 print("PTY_POLL:", p.poll(), "BYTES:", len(out))
-print("PTY_REPR:", repr(out[:800]))
+print("PTY_REPR:", repr(out[:1200]))
 if p.poll() is None:
     p.terminate()
     p.wait(timeout=5)
