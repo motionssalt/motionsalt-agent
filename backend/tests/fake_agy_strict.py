@@ -45,6 +45,10 @@ code = sys.stdin.readline().strip()
 if "bad" in code:
     print('Error: token exchange failed: oauth2: "invalid_grant"', flush=True)
     time.sleep(30); sys.exit(1)
+if os.environ.get("FAKE_POST_LOGIN") == "confirm":
+    # real agy moves on to a first-run model screen; credentials are only usable after it is confirmed
+    print("\x1b[2K ↑/↓ Navigate · enter Confirm\r\nGemini 4 Hydrogen · high", flush=True)
+    sys.stdin.readline()
 auth.parent.mkdir(parents=True, exist_ok=True)
 auth.write_text(json.dumps({"access_token": "tok-fake"}))
 print("Signed in. Starting session...", flush=True)

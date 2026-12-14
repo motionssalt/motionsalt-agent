@@ -18,6 +18,8 @@ URL_RE = re.compile(r"https://accounts\.google\.com/\S+")
 ANSI_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?<>=$ ]*[A-Za-z~]|\x1b[()][A-Za-z0-9]|\x1b[=>M78]")
 OSC8_RE = re.compile(r"\x1b\]8;[^;\x07\x1b]*;(https://[^\x07\x1b]+)(?:\x07|\x1b\\)")
 ROUTE_SECONDS = 20
+REJECT_RE = re.compile(r"invalid_grant|state mismatch|token exchange failed|authentication failed|invalid code|oauth2?:", re.I)
+CONFIRM_RE = re.compile(r"enter\s*confirm", re.I)
 COLS = 4000  # wide enough that the URL is never hard-wrapped
 
 # Strategies, in order. Each is (argv, needs_menu_enter).
@@ -187,30 +189,40 @@ class LoginSession:
         os.write(self.fd, code.encode() + b"\r")
         loop = asyncio.get_running_loop()
         end = loop.time() + timeout
+        confirms = 0
+        last_status = 0.0
         while loop.time() < end:
             data = await self._read_some()
             fresh = clean(self.raw[mark:]).replace(code, "[code]") if code else clean(self.raw[mark:])
-            low = fresh.lower()
-            if "invalid_grant" in low or "state mismatch" in low or "failed" in low or "error:" in low:
-                self.error = _friendly([l for l in fresh.split("\n") if l.strip()])
+            lines = [l for l in fresh.split("\n") if l.strip()]
+            if REJECT_RE.search(fresh):
+                self.error = _friendly(lines)
                 self._kill()
                 return False, self.error
-            if await status_ok(self.agy, self.env):
-                self.ok = True
-                self._kill()
-                self.done.set()
-                return True, None
+            # Post-login first-run screens (e.g. "enter Confirm" for the default model): accept the default.
+            if CONFIRM_RE.search(fresh) and confirms < 3 and fresh.lower().count("confirm") > confirms:
+                confirms += 1
+                os.write(self.fd, b"\r")
+                await asyncio.sleep(1.5)
+                continue
+            if loop.time() - last_status >= 2.0:
+                last_status = loop.time()
+                if await status_ok(self.agy, self.env):
+                    self.ok = True
+                    self._kill()
+                    self.done.set()
+                    return True, None
             if data is None or not self._alive():
-                # the CLI exited; accept only if it really signed in
                 if await status_ok(self.agy, self.env):
                     self.ok = True
                     self.done.set()
                     return True, None
-                self.error = _friendly([l for l in fresh.split("\n") if l.strip()])
+                self.error = _friendly(lines)
                 return False, self.error
-            await asyncio.sleep(1.0)
+            await asyncio.sleep(0.5)
+        self.error = "Google did not confirm in time. Last screen: " + " | ".join(self._tail()[-3:])[:300]
         await self.cancel()
-        return False, "Google did not answer in time."
+        return False, self.error
 
     async def cancel(self):
         if self._timeout:

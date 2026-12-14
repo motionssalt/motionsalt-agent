@@ -94,3 +94,18 @@ def test_failure_message_includes_menu_seen(tmp_path, monkeypatch):
             await s.start(timeout=10)
         assert "[menu: 1. Use a Google Cloud project" in str(ex.value)
     run(go())
+
+
+def test_first_run_model_confirm_screen_is_accepted(tmp_path):
+    """Phone 08:26: after the code, agy showed 'enter Confirm / Gemini 4 Hydrogen · high' and we reported a failure."""
+    async def go():
+        e = env(tmp_path); e["FAKE_POST_LOGIN"] = "confirm"
+        s = login.LoginSession(FAKE, e)
+        await s.start(timeout=20)
+        ok, err = await s.submit("4/0AGoodCode", timeout=30)
+        assert ok, err
+    run(go())
+
+def test_navigation_hints_are_not_errors(tmp_path):
+    assert not login.REJECT_RE.search("↑/↓ Navigate · enter ConfirmGemini 4 Hydrogen · high")
+    assert login.REJECT_RE.search('oauth2: "invalid_grant"')
