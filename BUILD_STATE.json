@@ -283,5 +283,54 @@
       "Restart or switch to a brand-new Colab runtime with the same account to confirm agy credentials, conversation history, and workdir files restore cleanly from motionssalt/motionsalt-agent-data.",
       "Test Attach upload (types path into terminal), Files browser download/zip, extra keys (Esc/Tab/Ctrl/Alt/arrows), Show Colab / Disconnect after failure, Return to terminal, and themed monochrome icon on launcher."
     ]
+  },
+  "termux_migration": {
+    "target_cli": "wallentx/antigravity-cli-termux (dev)",
+    "doc": "docs/MIGRATION_TERMUX.md",
+    "status": "in_progress",
+    "tasks": [
+      {
+        "id": "M1",
+        "title": "Document Termux migration plan and technical findings",
+        "status": "done"
+      },
+      {
+        "id": "M2",
+        "title": "Backend Termux runtime, pure-Starlette fallback, localhost server, and scripts/termux_start.sh",
+        "status": "in_progress"
+      },
+      {
+        "id": "M3",
+        "title": "Android Termux RUN_COMMAND bridge, loopback network security config, and Termux-first Home/Settings UI",
+        "status": "pending"
+      },
+      {
+        "id": "M4",
+        "title": "Backend + Android unit tests and CI verification",
+        "status": "pending"
+      },
+      {
+        "id": "M5",
+        "title": "Signed APK release and README/BUILD_STATE/FINDINGS sync",
+        "status": "pending"
+      }
+    ],
+    "decisions": [
+      {
+        "t": "2026-12-14T01:32:00Z",
+        "decision": "Run wallentx/antigravity-cli-termux natively inside Termux (com.termux) with a loopback 127.0.0.1 agyhost daemon rather than executing downloaded ELF binaries inside app filesDir or on x86_64 Colab.",
+        "reason": "wallentx/antigravity-cli-termux strictly requires aarch64 + TERMUX_VERSION + PREFIX glibc/cert/resolv paths (cannot run on x86_64 Colab), and Android targetSdk 37 SELinux blocks exec/mmap(PROT_EXEC) from app filesDir. Coupling over authenticated 127.0.0.1 HTTP+WS + Termux RUN_COMMAND/deep-link removes Colab & public tunnels while reusing TerminalScreen, persistence, and files UI."
+      },
+      {
+        "t": "2026-12-14T01:32:00Z",
+        "decision": "Add a pure-Starlette ASGI fallback in backend/agyhost/server.py alongside FastAPI.",
+        "reason": "PyPI does not ship android_arm64 wheels for pydantic-core (required by fastapi); starlette + uvicorn + h11 + wsproto + requests + python-multipart are pure-Python wheels that install in seconds on Termux with zero Rust/Clang toolchain."
+      },
+      {
+        "t": "2026-12-14T01:32:00Z",
+        "decision": "Keep Remote Google Colab available as a collapsed legacy option while switching HomeScreen, docs, and defaults to Termux Local Mode.",
+        "reason": "Completes the switch to wallentx/antigravity-cli-termux cleanly without breaking existing Colab persistence or regression coverage."
+      }
+    ]
   }
 }
