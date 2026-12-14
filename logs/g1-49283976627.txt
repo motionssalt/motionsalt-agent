@@ -1,0 +1,61 @@
+agy: /home/runner/.local/bin/agy
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/uvicorn/protocols/websockets/websockets_impl.py:41: UvicornDeprecationWarning: The `websockets` implementation is deprecated, and `--ws websockets` will point at the `websockets-sansio` implementation in a future release. Use `--ws websockets-sansio` or `--ws auto` to switch now.
+  warnings.warn(
+INFO:     Started server process [2184]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:47425 (Press CTRL+C to quit)
+Opening tunnel with Cloudflare (HTTP/2) (attempt 1/8)...
+Cloudflare (HTTP/2) failed (url_unreachable): check: no connection: name does not resolve yet
+Opening tunnel with Cloudflare (QUIC) (attempt 2/8)...
+Cloudflare (QUIC) failed (rate_limited): quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed
+Opening tunnel with Pinggy (attempt 3/8)...
+INFO:     44.228.147.113:0 - "GET /api/v1/health HTTP/1.1" 401 Unauthorized
+Tunnel ready via Pinggy.
+TUNNEL pinggy https://qswto-44-228-147-113.free.pinggy.net
+===== LOCAL (signed out, session not initialised) =====
+INFO:     127.0.0.1:50568 - "GET /api/v1/health HTTP/1.1" 200 OK
+[   1.6s] GET /api/v1/health -> 200 '{"ok":true,"session_id":"g1","uptime_s":72.7,"agy_version":"1.5.30","restarts":0,"last_error":""}'
+INFO:     127.0.0.1:50584 - "GET /api/v1/models HTTP/1.1" 200 OK
+[   2.6s] GET /api/v1/models -> 200 '{"models":[]}'
+INFO:     127.0.0.1:36874 - "GET /api/v1/chats HTTP/1.1" 400 Bad Request
+[   0.0s] GET /api/v1/chats -> 400 '{"detail":"Session is not initialized. Send GitHub PAT and account first."}'
+INFO:     127.0.0.1:36888 - "POST /api/v1/chats HTTP/1.1" 400 Bad Request
+[   0.0s] POST /api/v1/chats -> 400 '{"detail":"Session is not initialized. Send GitHub PAT and account first."}'
+INFO:     127.0.0.1:36900 - "POST /api/v1/session/init HTTP/1.1" 200 OK
+[   3.7s] POST /api/v1/session/init -> 200 '{"signed_in":false,"status_message":"Error: not signed in; run \'agy.va39 login\' to sign in","restored_auth":false,"models":[],"agy_version":"1.5.30"}'
+INFO:     127.0.0.1:36908 - "GET /api/v1/health HTTP/1.1" 200 OK
+[   0.0s] GET /api/v1/health -> 200 '{"ok":true,"session_id":"g1","uptime_s":79.0,"agy_version":"1.5.30","restarts":0,"last_error":""}'
+INFO:     127.0.0.1:36916 - "GET /api/v1/models HTTP/1.1" 200 OK
+[   2.6s] GET /api/v1/models -> 200 '{"models":[]}'
+INFO:     127.0.0.1:36932 - "GET /api/v1/chats HTTP/1.1" 200 OK
+[   0.2s] GET /api/v1/chats -> 200 '{"chats":[]}'
+INFO:     127.0.0.1:36940 - "POST /api/v1/chats HTTP/1.1" 400 Bad Request
+[   2.2s] POST /api/v1/chats -> 400 '{"detail":"Authentication required"}'
+INFO:     127.0.0.1:36954 - "POST /api/v1/auth/login/start HTTP/1.1" 200 OK
+[   5.1s] POST /api/v1/auth/login/start -> 200 '{"url":"https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=884354919052-36trc1jjb3tguiac32ov6cod268c5blh.apps.googleusercontent.com&code_challenge=by-7N8upxGMS1uMOqd_oV8VzySyJ0XqfkaJvB5qcL5g&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%'
+INFO:     127.0.0.1:49776 - "GET /api/v1/health HTTP/1.1" 200 OK
+[   0.0s] GET /api/v1/health -> 200 '{"ok":true,"session_id":"g1","uptime_s":89.0,"agy_version":"1.5.30","restarts":0,"last_error":""}'
+===== TUNNEL (signed out, session not initialised) =====
+INFO:     44.228.147.113:0 - "GET /api/v1/health HTTP/1.1" 200 OK
+[   0.4s] GET /api/v1/health -> 200 '{"ok":true,"session_id":"g1","uptime_s":89.4,"agy_version":"1.5.30","restarts":0,"last_error":""}'
+INFO:     44.228.147.113:0 - "GET /api/v1/models HTTP/1.1" 200 OK
+[   2.9s] GET /api/v1/models -> 200 '{"models":[]}'
+INFO:     44.228.147.113:0 - "GET /api/v1/chats HTTP/1.1" 200 OK
+[   0.6s] GET /api/v1/chats -> 200 '{"chats":[]}'
+INFO:     44.228.147.113:0 - "POST /api/v1/chats HTTP/1.1" 400 Bad Request
+[   0.4s] POST /api/v1/chats -> 400 '{"detail":"Authentication required"}'
+INFO:     44.228.147.113:0 - "POST /api/v1/session/init HTTP/1.1" 200 OK
+[   4.1s] POST /api/v1/session/init -> 200 '{"signed_in":false,"status_message":"Error: not signed in; run \'agy.va39 login\' to sign in","restored_auth":false,"models":[],"agy_version":"1.5.30"}'
+INFO:     44.228.147.113:0 - "GET /api/v1/health HTTP/1.1" 200 OK
+[   0.4s] GET /api/v1/health -> 200 '{"ok":true,"session_id":"g1","uptime_s":97.7,"agy_version":"1.5.30","restarts":0,"last_error":""}'
+INFO:     44.228.147.113:0 - "GET /api/v1/models HTTP/1.1" 200 OK
+[   2.9s] GET /api/v1/models -> 200 '{"models":[]}'
+INFO:     44.228.147.113:0 - "GET /api/v1/chats HTTP/1.1" 200 OK
+[   0.6s] GET /api/v1/chats -> 200 '{"chats":[]}'
+INFO:     44.228.147.113:0 - "POST /api/v1/chats HTTP/1.1" 400 Bad Request
+[   0.4s] POST /api/v1/chats -> 400 '{"detail":"Authentication required"}'
+INFO:     44.228.147.113:0 - "POST /api/v1/auth/login/start HTTP/1.1" 200 OK
+[   5.7s] POST /api/v1/auth/login/start -> 200 '{"url":"https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=884354919052-36trc1jjb3tguiac32ov6cod268c5blh.apps.googleusercontent.com&code_challenge=i7RFqjLZSkpN3Dv8cbYfPk8Ao1swddeyrElmLdjaJAg&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%'
+INFO:     44.228.147.113:0 - "GET /api/v1/health HTTP/1.1" 200 OK
+[   0.4s] GET /api/v1/health -> 200 '{"ok":true,"session_id":"g1","uptime_s":107.6,"agy_version":"1.5.30","restarts":0,"last_error":""}'
