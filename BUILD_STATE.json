@@ -288,7 +288,7 @@
   "opencode_round": {
     "status": "in_progress",
     "started_at": "2026-12-14T11:20:30Z",
-    "current_item": "A2",
+    "current_item": "B2",
     "queue": [
       {
         "id": "A1",
@@ -299,44 +299,44 @@
       {
         "id": "A2",
         "title": "Local-first typing: instant local compose box, bracketed paste + Enter, persistent drafts, direct-key mode, offline send queue",
-        "status": "in_progress",
-        "notes": ""
+        "status": "done",
+        "notes": "Implemented in commits 78ae49e/64f3ed3; PartALocalFirstTest (2s delay + cut connection) and pytest part_a tests green in CI after compile fix 1b870c2."
       },
       {
         "id": "A3",
         "title": "Local-first scrolling and history: large local scrollback, offline scroll/search/select/copy, tmux mouse/alt-screen audit, readable local transcript view",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Implemented in commits 78ae49e/64f3ed3; PartALocalFirstTest (2s delay + cut connection) and pytest part_a tests green in CI after compile fix 1b870c2."
       },
       {
         "id": "A4",
         "title": "Incremental output sync with sequence numbers, single persistent compressed WS, coalesced redraws",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Implemented in commits 78ae49e/64f3ed3; PartALocalFirstTest (2s delay + cut connection) and pytest part_a tests green in CI after compile fix 1b870c2."
       },
       {
         "id": "A5",
         "title": "Local cache for file lists, opened files, chat list, chats, settings, model info with last-updated timestamp and offline readability",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Implemented in commits 78ae49e/64f3ed3; PartALocalFirstTest (2s delay + cut connection) and pytest part_a tests green in CI after compile fix 1b870c2."
       },
       {
         "id": "A6",
         "title": "Background uploads and downloads with progress, resume after drop, non-blocking UI",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Implemented in commits 78ae49e/64f3ed3; PartALocalFirstTest (2s delay + cut connection) and pytest part_a tests green in CI after compile fix 1b870c2."
       },
       {
         "id": "A7",
         "title": "Non-blocking UI, quiet latency & connection state, automatic reconnect, plus 2s-delay & offline Part A automated tests",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Implemented in commits 78ae49e/64f3ed3; PartALocalFirstTest (2s delay + cut connection) and pytest part_a tests green in CI after compile fix 1b870c2."
       },
       {
         "id": "B1",
         "title": "agy auto-run (commands + file edits) via supported persistent settings merged on restore + Settings toggle on by default",
-        "status": "pending",
-        "notes": ""
+        "status": "in_progress",
+        "notes": "agentcfg.merge_agy_settings applied after restore and at launch; --dangerously-skip-permissions only if listed by agy --help; pytest proves setting applied after restore. Settings toggle UI pending."
       },
       {
         "id": "B2",
@@ -359,8 +359,8 @@
       {
         "id": "B5",
         "title": "Auto-run safety: no PAT/provider keys in agent env or workdir, workspace backup before restore/overwrite, agent cannot delete data repo releases",
-        "status": "pending",
-        "notes": ""
+        "status": "in_progress",
+        "notes": "scrub_env on agent env + backup_workspace helper done; release-deletion guard pending."
       },
       {
         "id": "B6",
@@ -375,7 +375,13 @@
         "notes": ""
       }
     ],
-    "decisions": [],
+    "decisions": [
+      {
+        "t": "2026-12-14T11:46:40Z",
+        "decision": "Auto-run = settings.json toolPermission=always-proceed (merged) plus --dangerously-skip-permissions when --help lists it; no invented edit-mode key.",
+        "reason": "Only documented flags/keys used; the skip flag covers file edits and commands."
+      }
+    ],
     "known_issues": []
   }
 }

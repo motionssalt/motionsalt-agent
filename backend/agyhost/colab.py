@@ -73,8 +73,18 @@ def _format_diagnostics(redact, headline: str, exc: Exception, attempts=(), prob
 
 
 def _default_terminal(manager, agy_bin, work_dir):
+    from . import agentcfg
+    cache = {}
+
+    def argv():
+        run_free = getattr(getattr(manager, "term_state", None), "run_without_asking", True)
+        agentcfg.merge_agy_settings(manager.home_dir, run_free)        # persistent auto-run, merged
+        if "help" not in cache:
+            cache["help"] = agentcfg.probe_agy_help(agy_bin, {**os.environ, **manager.env()})
+        return agentcfg.agy_argv(agy_bin, run_free, cache["help"])
+
     return TerminalManager(
-        lambda: [agy_bin],
+        argv,
         lambda: agy_terminal_env(manager.env()),
         default_workdir(manager.workspaces_root),
         state_dir=os.path.join(work_dir, "term"),

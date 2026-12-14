@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from . import snap
+from . import agentcfg, snap
 from .github_store import PublicRepoRefused
 from .store import DataStore
 
@@ -22,7 +22,8 @@ PARTS = ("auth", "conv", "work")
 
 class TerminalPersistence:
     def __init__(self, ds: DataStore, home: str | Path, workdir: str | Path, log: Callable[[str, str], None] = lambda m, lvl="INFO": None,
-                 interval: float = 45.0):
+                 interval: float = 45.0, run_without_asking: bool = True):
+        self.run_without_asking = run_without_asking
         self.ds, self.home, self.workdir = ds, Path(home), Path(workdir)
         self.log, self.interval = log, interval
         self.last_fp: dict[str, str] = {p: "" for p in PARTS}
@@ -77,6 +78,9 @@ class TerminalPersistence:
         async with self._l():
             self.workdir.mkdir(parents=True, exist_ok=True)
             self.restored = await asyncio.to_thread(self._restore_sync)
+            # restored settings.json may carry an old value: re-apply auto-run (merged, other keys kept)
+            if any(self.restored.values()):
+                await asyncio.to_thread(agentcfg.merge_agy_settings, self.home, self.run_without_asking)
             for part in PARTS:
                 self.last_fp[part] = await asyncio.to_thread(self.fingerprint, part)
             self.log(f"terminal state restored: {self.restored}", "INFO")
@@ -134,7 +138,7 @@ class TerminalPersistence:
                 pass
 
     def status(self) -> dict[str, Any]:
-        return {"restored": self.restored, "last_saved": {k: int(v) for k, v in self.last_saved.items()},
+        return {"run_without_asking": self.run_without_asking, "restored": self.restored, "last_saved": {k: int(v) for k, v in self.last_saved.items()},
                 "last_error": self.last_error, "has_credentials": bool(snap.terminal_credential_files(self.home)),
                 "workdir": str(self.workdir)}
 
