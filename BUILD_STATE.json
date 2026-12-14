@@ -96,8 +96,8 @@
     "Background keep-alive under Android Doze / screen-off behavior depends on device OEM battery policy and must be tested on a physical phone."
   ],
   "deployment": {
-    "release_tag": "app-v1.0.9",
-    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.9",
+    "release_tag": "app-v1.0.12",
+    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.12",
     "secrets_expected": [
       "KEYSTORE_B64",
       "KEYSTORE_PASSWORD",
@@ -105,11 +105,11 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T01:35:57Z",
-  "last_session_note": "F2 verified; publishing signed APKs with F3 resource validation in CI.",
+  "last_updated": "2026-12-14T01:40:12Z",
+  "last_session_note": "Fix round 1 complete: published and independently verified app-v1.0.12 across four signed APKs.",
   "fix_round_1": {
-    "status": "in_progress",
-    "current_item": "F3",
+    "status": "completed",
+    "current_item": null,
     "started_at": "2026-12-14T01:23:38Z",
     "queue": [
       {
@@ -127,9 +127,11 @@
       {
         "id": "F3",
         "title": "App icon",
-        "status": "in_progress",
-        "notes": "The original build reused the Upscaler M mark. The branch already includes the original Agent terminal bubble, cursor and spark, so kept that design. Added a release gate inspecting compiled APK launcher manifest mappings, vectors and ten density resources per ABI."
+        "status": "done",
+        "notes": "The original build reused the Upscaler M mark. The branch already includes the original Agent terminal bubble, cursor and spark, so kept that design. Added a release gate inspecting compiled APK launcher manifest mappings, vectors and ten density resources per ABI. CI 49192774993 passed. Independently checked all four published APKs: same signer and package ID, versionCode 12 > 9, correct standard/round adaptive layers and themed vector, and exact bitmap pixels in all ten fallback configurations. Actual OEM launcher appearance remains device-specific."
       }
-    ]
+    ],
+    "completed_at": "2026-12-14T01:40:12Z",
+    "release_run": "https://github.com/motionssalt/motionsalt-agent/actions/runs/49192774993"
   }
 }
