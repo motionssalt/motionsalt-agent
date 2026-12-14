@@ -194,3 +194,14 @@ Decision: drive agy through **ACP** (structured tool_call/tool_call_update, sess
   - JS unit suite (`node --test app/terminal-js-tests/*.test.js`): 2 suites (`layout.test.js` + `links.test.js`) passed.
   - Android CI (`Android Build, Tests & Release` run `49251047982`): `tests` (`151520903431`, incl. Robolectric `TerminalScreenUiTest`) and `release` (`151521929648`) both passed.
   - Release URL: https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.22
+
+## 2026-12-14T10:28:00Z Revert Termux app mode + run unofficial wallentx/antigravity-cli-termux in Colab
+- **Direction fix:** Reverted the unwanted Termux local-host Android app migration cleanly (`a295cac`) back to the Colab Terminal Mode baseline and published clean signed release **`app-v1.0.25`** (CI run `49263796391`, `https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.25`).
+- **Why direct `install.sh` cannot run directly on Colab (`reports/spike-49263824176.md`):**
+  - `wallentx/antigravity-cli-termux` (`dev/install.sh`) explicitly aborts (`exit 1`) when `TERMUX_VERSION`/`PREFIX` are missing, and `antigravity-termux-standalone.tar.gz` ships an Android Bionic ARM64 C bootstrapper `agy` (`/system/bin/linker64`) + VA39-patched ARM64 Linux binary `agy.va39` (`/lib/ld-linux-aarch64.so.1`).
+- **Verified Colab execution (`reports/spike-49264476577.md`):**
+  - Installing `qemu-user-static` + `libc6-arm64-cross` on `ubuntu-24.04` `x86_64` and running `qemu-aarch64-static -L /usr/aarch64-linux-gnu agy.va39` works cleanly end-to-end: `--version` -> `1.5.30`, `login --no-browser` -> prints `accounts.google.com` OAuth URL, `acp` `initialize` -> full JSON-RPC handshake, and interactive PTY `agy` renders the full ANSI sign-in TUI.
+- **Implementation:**
+  - `backend/agyhost/runner.py`: `ensure_agy_installed()` downloads `wallentx/antigravity-cli-termux` `antigravity-termux-standalone.tar.gz` into `~/.local/share/wallentx-agy/agy.va39` and writes an executable `~/.local/bin/agy` wrapper invoking `qemu-aarch64-static -L /usr/aarch64-linux-gnu` with absolute paths (unaffected by per-account `HOME` overrides in `agy_env()`).
+  - `notebooks/MotionSalt_Agent_App.ipynb`: pre-installs `tmux qemu-user-static libc6-arm64-cross` in the background setup thread alongside the repo download.
+  - `backend/tests/test_wallentx_colab.py`: tests tarball extraction, QEMU wrapper generation, `HOME`-override safety, Termux fallback, and notebook validation.

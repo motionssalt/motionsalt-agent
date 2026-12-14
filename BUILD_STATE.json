@@ -101,8 +101,8 @@
     "Background keep-alive under Android Doze / screen-off behavior depends on device OEM battery policy and must be tested on a physical phone."
   ],
   "deployment": {
-    "release_tag": "app-v1.0.13",
-    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.13",
+    "release_tag": "app-v1.0.25",
+    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.25",
     "secrets_expected": [
       "KEYSTORE_B64",
       "KEYSTORE_PASSWORD",
@@ -110,8 +110,8 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T08:40:00Z",
-  "last_session_note": "T1 and T2 verified green on GitHub Actions (runs 49243764652, 49243764639, 49243764707). Moving to T3.",
+  "last_updated": "2026-12-14T10:28:00Z",
+  "last_session_note": "Reverted Termux app migration back to Colab Terminal Mode (signed APK app-v1.0.25 from a295cac, CI run 49263796391) and wired unofficial wallentx/antigravity-cli-termux (agy.va39 via qemu-user-static + libc6-arm64-cross) into Colab runner & notebook.",
   "fix_round_1": {
     "status": "completed",
     "current_item": null,
@@ -262,20 +262,21 @@
         "t": "2026-12-14T09:13:00Z",
         "decision": "Lock terminal WebView CSS to position:fixed/100%, gate A.onReady on non-trivial #t bounds (>=32x32), sync html/body/#t + WebView backgroundColor, disable native scrollbars/algorithmic darkening, fit on OnLayoutChange/Hello, and handle touch-swipe scroll in JS.",
         "reason": "Device screenshot from app-v1.0.20 (Light theme) showed a single 1-row (#FAFBFD, 36px) terminal strip over a solid #0A0E14 WebView with an Android native scrollbar: fit.fit() fired onReady(cols, 1) during initial pre-layout frame, leaving .xterm sized to 1 row while html/#t stayed #0A0E14 and WebView lacked MATCH_PARENT LayoutParams, fit-on-layout, and touch scroll support in xterm 6.0.0."
+      },
+      {
+        "t": "2026-12-14T10:28:00Z",
+        "decision": "Revert Termux app mode (app-v1.0.24) back to Colab Terminal Mode (app-v1.0.25) and run wallentx/antigravity-cli-termux (antigravity-termux-standalone.tar.gz agy.va39) inside Colab via qemu-user-static + libc6-arm64-cross.",
+        "reason": "Victor clarified he wanted the unofficial wallentx CLI inside Google Colab (not migrating the Android app to Termux). wallentx install.sh rejects non-Termux Linux, whereas extracting agy.va39 and running via qemu-aarch64-static -L /usr/aarch64-linux-gnu works in Ubuntu 24.04 x86_64 Colab (spike 49264476577: --version 1.5.30, ACP initialize, interactive PTY TUI)."
       }
     ],
     "known_issues": [],
     "release": {
-      "tag": "app-v1.0.22",
-      "version_code": 22,
-      "version_name": "1.0.22",
-      "url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.22",
-      "android_ci_run": 49251047982,
-      "backend_ci_run": 49244666381,
-      "tunnel_smoke_ci_run": 49244666482,
-      "g1_ci_run": 49244666359,
-      "g2_ci_run": 49244666449,
-      "commit": "0312d632d5e70897c033b6c70c68257247caa0ab"
+      "tag": "app-v1.0.25",
+      "version_code": 25,
+      "version_name": "1.0.25",
+      "url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.25",
+      "android_ci_run": 49263796391,
+      "commit": "a295cac"
     },
     "requires_device_verification": [
       "Launch a fresh Colab runtime from the app, pair via pairing code, and confirm interactive agy TUI renders inside Terminal Mode.",

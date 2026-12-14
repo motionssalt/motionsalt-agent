@@ -1,6 +1,6 @@
 # MOTIONSALT Agent
 
-A native Android chat front end (Kotlin + Jetpack Compose) for Google's official Antigravity CLI (`agy`) running inside Google Colab, with private persistence of logins, chat history, attachments, and workspace files in a separate **private** GitHub repository (`motionssalt/motionsalt-agent-data`).
+A native Android chat front end (Kotlin + Jetpack Compose) for the unofficial [`wallentx/antigravity-cli-termux`](https://github.com/wallentx/antigravity-cli-termux) (`dev`) Antigravity CLI (`agy`) running inside Google Colab, with private persistence of logins, chat history, attachments, and workspace files in a separate **private** GitHub repository (`motionssalt/motionsalt-agent-data`).
 
 ---
 
@@ -64,4 +64,4 @@ Create a dedicated fine-grained PAT restricted **only** to your private data rep
 
 - **Background Keep-Alive**: A foreground notification service holds the embedded Colab browser tab open while you chat. For reliable sessions with the screen off, open **Settings -> Open app battery settings** and set battery usage to **Unrestricted**.
 - **Google Colab Limits**: Colab free-tier runtimes may still disconnect or reclaim idle sessions after prolonged inactivity, and the app does not use keep-alive evasion tricks. If Colab disconnects, you receive a notification alert and can tap **Reconnect** on Home/Chat. Colab Pro / Pro+ supports longer background execution.
-- **Antigravity Terms Risk**: This app executes Google's official unmodified `agy` binary via ACP (`agy acp`), never calls Google APIs directly with extracted tokens, and never rotates accounts. Even so, driving `agy` from a third-party app sits in a grey area of the Antigravity Terms and consumer accounts may face rate limits or Antigravity-specific suspension. **Do not rotate accounts to bypass limits.**
+- **Antigravity Terms Risk**: This app executes the `wallentx/antigravity-cli-termux` `agy` CLI (`agy.va39` inside Google Colab via `qemu-user-static` + `libc6-arm64-cross`), never calls Google APIs directly with extracted tokens, and never rotates accounts. Even so, driving `agy` from a third-party app sits in a grey area of the Antigravity Terms and consumer accounts may face rate limits or Antigravity-specific suspension. **Do not rotate accounts to bypass limits.**

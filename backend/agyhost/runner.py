@@ -3,10 +3,15 @@
 import asyncio
 import json
 import os
+import platform
 import re
+import shlex
 import shutil
 import subprocess
+import tarfile
+import tempfile
 import time
+import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
@@ -18,6 +23,13 @@ from .store import DataStore
 
 
 DEFAULT_WORKSPACES = Path("/content/workspaces")
+WALLENTX_REPO = "wallentx/antigravity-cli-termux"
+WALLENTX_INSTALLER_URL = f"https://raw.githubusercontent.com/{WALLENTX_REPO}/dev/install.sh"
+WALLENTX_TARBALL_URL = (
+    f"https://github.com/{WALLENTX_REPO}/releases/latest/download/antigravity-termux-standalone.tar.gz"
+)
+_ARM64_SYSROOT = Path("/usr/aarch64-linux-gnu")
+_ARM64_LOADER = _ARM64_SYSROOT / "lib/ld-linux-aarch64.so.1"
 
 
 def find_agy(explicit: Optional[str] = None) -> str:
@@ -29,21 +41,84 @@ def find_agy(explicit: Optional[str] = None) -> str:
     return "agy"
 
 
-def ensure_agy_installed(explicit: Optional[str] = None, timeout: int = 300) -> str:
-    path = find_agy(explicit)
-    if Path(path).exists() or shutil.which(path):
-        return path
+def _ensure_qemu_arm64_runtime(timeout: int = 300) -> str:
+    qemu = shutil.which("qemu-aarch64-static") or shutil.which("qemu-aarch64")
+    if qemu and _ARM64_LOADER.exists():
+        return qemu
+    apt_prefix = "sudo -n " if (hasattr(os, "geteuid") and os.geteuid() != 0 and shutil.which("sudo")) else ""
     proc = subprocess.run(
-        ["bash", "-lc", "curl -fsSL https://antigravity.google/cli/install.sh | bash"],
+        ["bash", "-lc", f"{apt_prefix}apt-get update -qq && {apt_prefix}apt-get install -y -qq qemu-user-static libc6-arm64-cross"],
         capture_output=True,
         text=True,
         timeout=timeout,
     )
     if proc.returncode != 0:
-        raise RuntimeError("Could not install Antigravity CLI: " + (proc.stderr or proc.stdout)[-300:])
+        raise RuntimeError(
+            "Could not install QEMU ARM64 runtime for wallentx agy: " + (proc.stderr or proc.stdout)[-300:]
+        )
+    qemu = shutil.which("qemu-aarch64-static") or shutil.which("qemu-aarch64")
+    if not qemu or not _ARM64_LOADER.exists():
+        raise RuntimeError("qemu-user-static / libc6-arm64-cross installed, but loader or qemu binary is missing.")
+    return qemu
+
+
+def _install_wallentx_tarball(timeout: int = 300) -> Path:
+    share_dir = Path.home() / ".local/share/wallentx-agy"
+    share_dir.mkdir(parents=True, exist_ok=True)
+    bin_dir = Path.home() / ".local/bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+
+    staging = Path(tempfile.mkdtemp(prefix="msa-wallentx-"))
+    try:
+        tgz_path = staging / "antigravity-termux-standalone.tar.gz"
+        req = urllib.request.Request(WALLENTX_TARBALL_URL, headers={"User-Agent": "MOTIONSALT-Agent"})
+        with urllib.request.urlopen(req, timeout=min(timeout, 120)) as resp, open(tgz_path, "wb") as out:
+            shutil.copyfileobj(resp, out)
+        extract_dir = staging / "extract"
+        extract_dir.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(tgz_path, "r:gz") as tf:
+            tf.extractall(extract_dir)
+        va39_src = next(extract_dir.rglob("agy.va39"), None)
+        if not va39_src or not va39_src.is_file():
+            raise RuntimeError("wallentx release archive did not contain agy.va39.")
+        va39_dest = share_dir / "agy.va39"
+        shutil.copy2(va39_src, va39_dest)
+        va39_dest.chmod(0o755)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+    arch = platform.machine().lower()
+    wrapper = bin_dir / "agy"
+    if arch in ("aarch64", "arm64"):
+        wrapper.write_text(f"#!/usr/bin/env bash\nexec {shlex.quote(str(va39_dest))} \"$@\"\n", encoding="utf-8")
+    else:
+        qemu = _ensure_qemu_arm64_runtime(timeout=timeout)
+        wrapper.write_text(
+            f"#!/usr/bin/env bash\nexec {shlex.quote(qemu)} -L {shlex.quote(str(_ARM64_SYSROOT))} {shlex.quote(str(va39_dest))} \"$@\"\n",
+            encoding="utf-8",
+        )
+    wrapper.chmod(0o755)
+    return wrapper
+
+
+def ensure_agy_installed(explicit: Optional[str] = None, timeout: int = 300) -> str:
+    path = find_agy(explicit)
+    if Path(path).exists() or shutil.which(path):
+        return path
+    if os.environ.get("TERMUX_VERSION") and os.environ.get("PREFIX"):
+        proc = subprocess.run(
+            ["bash", "-lc", f"curl -fsSL {WALLENTX_INSTALLER_URL} | AGY_INSTALL_SKIP_LAUNCH=1 bash"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError("Could not install wallentx Antigravity CLI: " + (proc.stderr or proc.stdout)[-300:])
+    else:
+        _install_wallentx_tarball(timeout=timeout)
     path = find_agy(explicit)
     if not Path(path).exists() and not shutil.which(path):
-        raise RuntimeError("Antigravity CLI installer finished but agy binary was not found.")
+        raise RuntimeError("wallentx Antigravity CLI installer finished but agy binary was not found.")
     return path
 
 
