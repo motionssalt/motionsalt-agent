@@ -1,5 +1,8 @@
 package com.motionsalt.agent.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
@@ -7,10 +10,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -19,32 +22,83 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.motionsalt.agent.colab.ColabHostManager
 import com.motionsalt.agent.colab.ColabHostMode
 import com.motionsalt.agent.colab.ColabHostState
+import com.motionsalt.colabhost.ScreenSecurity
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+@Composable
+fun ColabHostWebViewHost(
+    state: ColabHostState,
+    manager: ColabHostManager,
+) {
+    val ctx = LocalContext.current
+    val activity = remember(ctx) { ctx.findActivity() }
+    val wv = if (state.hasWebView) manager.webView else null
+
+    LaunchedEffect(activity, state.isBrowserVisible) {
+        if (activity != null) {
+            ScreenSecurity.setSecure(activity, state.isBrowserVisible)
+        }
+    }
+    DisposableEffect(activity) {
+        onDispose {
+            if (activity != null) ScreenSecurity.clear(activity)
+        }
+    }
+
+    if (wv != null) {
+        key(wv) {
+            AndroidView(
+                factory = {
+                    wv.apply {
+                        (parent as? ViewGroup)?.removeView(this)
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                    }
+                },
+                onRelease = { view -> (view.parent as? ViewGroup)?.removeView(view) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ColabBrowserScreen(
+fun ColabBrowserChromeAndBanners(
     state: ColabHostState,
     manager: ColabHostManager,
     onManualCode: (String) -> Unit,
@@ -52,111 +106,78 @@ fun ColabBrowserScreen(
     var showPasteDialog by remember { mutableStateOf(false) }
     var pastedCode by remember { mutableStateOf("") }
 
-    BackHandler {
+    BackHandler(enabled = state.isBrowserVisible) {
         if (!manager.goBack()) {
             if (state.mode == ColabHostMode.SIGN_IN) manager.cancelAddAccount() else manager.hideBrowser()
         }
     }
 
-    Scaffold(
-        topBar = {
-            Column {
-                TopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = {
-                            if (state.mode == ColabHostMode.SIGN_IN) manager.cancelAddAccount() else manager.hideBrowser()
-                        }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close browser")
-                        }
-                    },
-                    title = {
-                        Column {
-                            Text(
-                                text = if (state.mode == ColabHostMode.SIGN_IN) "Sign in to Google" else "Colab Session",
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                text = state.activeAccount?.nickname ?: "Account",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    actions = {
-                        if (state.mode == ColabHostMode.SIGN_IN) {
-                            TextButton(onClick = { manager.finishSignInEarlyAndOpenColab() }) {
-                                Text("Open Colab")
-                            }
-                        } else {
-                            IconButton(onClick = { showPasteDialog = true }) {
-                                Icon(Icons.Default.Key, contentDescription = "Paste connection code")
-                            }
-                        }
-                        IconButton(onClick = { manager.reload() }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Reload")
-                        }
-                    },
-                )
-                if (state.isLoading && state.progress in 1..99) {
-                    LinearProgressIndicator(
-                        progress = { state.progress / 100f },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        TopAppBar(
+            windowInsets = WindowInsets(0, 0, 0, 0),
+            navigationIcon = {
+                IconButton(onClick = {
+                    if (state.mode == ColabHostMode.SIGN_IN) manager.cancelAddAccount() else manager.hideBrowser()
+                }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close browser")
                 }
-            }
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            if (state.usageLimitReason != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+            },
+            title = {
+                Column {
                     Text(
-                        text = "Colab reported a usage limit: ${state.usageLimitReason}",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(12.dp),
+                        text = if (state.mode == ColabHostMode.SIGN_IN) "Sign in to Google" else "Colab Session",
+                        style = MaterialTheme.typography.titleMedium,
                     )
-                }
-            } else if (state.mode == ColabHostMode.COLAB) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
                     Text(
-                        text = "Tap the Play button on the notebook cell. The app connects automatically when the card turns Connected.",
+                        text = state.activeAccount?.nickname ?: "Account",
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                val mainWv = manager.webView
-                if (mainWv != null) {
-                    WebViewHostContainer(mainWv, modifier = Modifier.fillMaxSize())
-                }
-                val popup = manager.popupWebView
-                if (state.hasPopup && popup != null) {
-                    Surface(modifier = Modifier.fillMaxSize()) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(8.dp),
-                                horizontalArrangement = Arrangement.End,
-                            ) {
-                                IconButton(onClick = { manager.closePopup() }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Close popup")
-                                }
-                            }
-                            WebViewHostContainer(popup, modifier = Modifier.weight(1f).fillMaxWidth())
-                        }
+            },
+            actions = {
+                if (state.mode == ColabHostMode.SIGN_IN) {
+                    TextButton(onClick = { manager.finishSignInEarlyAndOpenColab() }) {
+                        Text("Open Colab")
+                    }
+                } else {
+                    IconButton(onClick = { showPasteDialog = true }) {
+                        Icon(Icons.Default.Key, contentDescription = "Paste connection code")
                     }
                 }
+                IconButton(onClick = { manager.reload() }) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Reload")
+                }
+            },
+        )
+        if (state.isLoading && state.progress in 1..99) {
+            LinearProgressIndicator(
+                progress = { state.progress / 100f },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (state.usageLimitReason != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Colab reported a usage limit: ${state.usageLimitReason}",
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        } else if (state.mode == ColabHostMode.COLAB) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Tap the Play button on the notebook cell. The app connects automatically when the card turns Connected.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
             }
         }
     }
@@ -214,17 +235,41 @@ fun ColabBrowserScreen(
 }
 
 @Composable
-private fun WebViewHostContainer(webView: WebView, modifier: Modifier = Modifier) {
-    AndroidView(
-        factory = {
-            (webView.parent as? ViewGroup)?.removeView(webView)
-            webView
-        },
-        update = { wv ->
-            if (wv !== webView) {
-                (webView.parent as? ViewGroup)?.removeView(webView)
+fun ColabHostPopupOverlay(
+    state: ColabHostState,
+    manager: ColabHostManager,
+) {
+    val popup = manager.popupWebView
+    if (state.hasPopup && popup != null) {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Google Sign-In", style = MaterialTheme.typography.titleSmall)
+                    IconButton(onClick = { manager.closePopup() }) {
+                        Icon(Icons.Default.Close, contentDescription = "Close popup")
+                    }
+                }
+                HorizontalDivider()
+                key(popup) {
+                    AndroidView(
+                        factory = {
+                            popup.apply {
+                                (parent as? ViewGroup)?.removeView(this)
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                )
+                            }
+                        },
+                        onRelease = { view -> (view.parent as? ViewGroup)?.removeView(view) },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                }
             }
-        },
-        modifier = modifier,
-    )
+        }
+    }
 }

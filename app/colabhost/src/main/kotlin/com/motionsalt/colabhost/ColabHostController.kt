@@ -173,8 +173,18 @@ class ColabHostController(
     }
 
     fun setKeepAlive(active: Boolean) {
-        if (active) locks.acquire() else locks.release()
         mainWebView?.keepAliveActive = active
+        if (active) {
+            locks.acquire()
+            mainWebView?.let {
+                runCatching {
+                    it.onResume()
+                    it.resumeTimers()
+                }
+            }
+        } else {
+            locks.release()
+        }
         _snapshot.update { it.copy(keepAliveActive = active) }
         callbacks.onKeepAliveChanged(active)
     }
@@ -210,9 +220,12 @@ class ColabHostController(
 
     private fun destroyWebView(wv: WebView) {
         runCatching {
-            ColabPageObserver.uninstall(wv)
+            if (wv is ColabHostWebView) wv.keepAliveActive = false
             wv.stopLoading()
-            wv.loadUrl("about:blank")
+            wv.clearCache(true)
+            wv.clearHistory()
+            ColabPageObserver.uninstall(wv)
+            wv.webChromeClient = null
             (wv.parent as? android.view.ViewGroup)?.removeView(wv)
             wv.destroy()
         }
@@ -230,6 +243,10 @@ class ColabHostController(
         _snapshot.update {
             it.copy(
                 activeAccount = account,
+                currentUrl = "",
+                pageTitle = "",
+                progress = 0,
+                isLoading = false,
                 multiProfileSupported = applied || profileEngine.isMultiProfileSupported(),
             )
         }
@@ -253,6 +270,14 @@ class ColabHostController(
                 cancelFilePicker?.invoke()
                 _snapshot.update { it.copy(currentUrl = url, isLoading = true, progress = 15) }
                 checkSignInCompletion(url)
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                if (!url.isNullOrBlank()) {
+                    _snapshot.update { it.copy(currentUrl = url) }
+                    checkSignInCompletion(url)
+                }
             }
 
             override fun onPageFinished(view: WebView, url: String) {

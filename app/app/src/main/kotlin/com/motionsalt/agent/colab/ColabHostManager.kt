@@ -18,7 +18,11 @@ import com.motionsalt.core.Protocol
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 enum class ColabHostMode {
     SIGN_IN,
@@ -32,6 +36,7 @@ data class ColabHostState(
     val mode: ColabHostMode = ColabHostMode.COLAB,
     val isBrowserVisible: Boolean = false,
     val isSessionActive: Boolean = false,
+    val hasWebView: Boolean = false,
     val currentUrl: String = "",
     val pageTitle: String = "",
     val progress: Int = 0,
@@ -53,6 +58,7 @@ class ColabHostManager(
     private var draftAccount: ColabAccount? = null
     private var lastAutoPairedId: String? = null
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(ColabHostState(accounts = store.listAccounts()))
     val state: StateFlow<ColabHostState> = _state.asStateFlow()
 
@@ -92,6 +98,26 @@ class ColabHostManager(
             },
         ),
     )
+
+    init {
+        scope.launch {
+            controller.snapshot.collect { snap ->
+                _state.update {
+                    it.copy(
+                        hasWebView = controller.webView != null,
+                        currentUrl = snap.currentUrl,
+                        pageTitle = snap.pageTitle,
+                        progress = snap.progress,
+                        isLoading = snap.isLoading,
+                        hasPopup = snap.hasPopup,
+                        multiProfileSupported = snap.multiProfileSupported,
+                        hasWebView = controller.webView != null,
+                isSessionActive = snap.keepAliveActive,
+                    )
+                }
+            }
+        }
+    }
 
     var filePickerLauncher: ((Intent, (Array<Uri>?) -> Unit) -> Boolean)?
         get() = controller.launchFilePicker
@@ -194,6 +220,7 @@ class ColabHostManager(
         SessionService.stop(app)
         _state.update {
             it.copy(
+                hasWebView = controller.webView != null,
                 isBrowserVisible = false,
                 isSessionActive = false,
                 currentUrl = "",
@@ -246,6 +273,7 @@ class ColabHostManager(
                 isLoading = snap.isLoading,
                 hasPopup = snap.hasPopup,
                 multiProfileSupported = snap.multiProfileSupported,
+                hasWebView = controller.webView != null,
                 isSessionActive = snap.keepAliveActive,
             )
         }

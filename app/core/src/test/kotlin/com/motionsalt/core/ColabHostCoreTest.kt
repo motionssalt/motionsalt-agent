@@ -23,6 +23,27 @@ class ColabHostCoreTest {
     }
 
     @Test
+    fun allowListPermitsColabNotebookAndGoogleApiSubhosts() {
+        val allow = ColabHostAllowList()
+        assertEquals(
+            NavDecision.Allow,
+            allow.evaluate(COLAB_NOTEBOOK, isMainFrame = true, hasUserGesture = true, mode = ColabAllowMode.COLAB),
+        )
+        assertEquals(
+            NavDecision.Allow,
+            allow.evaluate("https://clients6.google.com/batch", isMainFrame = false, hasUserGesture = false, mode = ColabAllowMode.COLAB),
+        )
+        assertEquals(
+            NavDecision.Allow,
+            allow.evaluate("https://colab.clients6.google.com/", isMainFrame = false, hasUserGesture = false, mode = ColabAllowMode.COLAB),
+        )
+        assertEquals(
+            NavDecision.Allow,
+            allow.evaluate("https://fonts.google.com/", isMainFrame = false, hasUserGesture = false, mode = ColabAllowMode.COLAB),
+        )
+    }
+
+    @Test
     fun detectorExtractsMsaCardAndDisconnect() {
         val p = Pairing("https://foo.trycloudflare.com", "tok12345", "id1")
         val code = Protocol.encode(p)
