@@ -220,7 +220,7 @@ class LocalCacheStore(private val rootDir: File) {
         }
         return CachedValue(
             StoredChat(
-                id = obj.optString("id", chatId),
+                chatId = obj.optString("id", chatId),
                 title = obj.optString("title", "Chat"),
                 model = obj.optString("model"),
                 events = events,

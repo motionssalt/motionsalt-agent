@@ -248,3 +248,7 @@ Intent: implement Part A (A2-A7) systematically, keeping all WebView/scrollback 
 - Core (`TerminalProtocol.kt`, `TerminalKeys.kt`, `TerminalSendQueue.kt`, `TerminalTranscript.kt`, `PartACoreTest.kt`):
   - Added `encodeComposeSubmit`, `z=1` frame decoding, `Ack`/`Pong(ts)`, persistent single-flight `TerminalSendQueue`, and ANSI-stripping deduplicating `TerminalTranscriptBuffer`.
 - Verified: `test_terminal.py`, `test_part_a_sync_transfers.py`, and `test_term_state_files.py` (18/18 passed).
+
+## 2026-12-14 Part A compile fix
+- CI runs 49276629640 / 49277090408 failed in :app:compileDebugKotlin: `StoredChat` field is `chatId` (not `id`), `LocalCacheStore` import missing in AgentViewModel, and `TransferManager.runUpload` had a branch typed `Any` instead of `Long`. Fixed all three; unknown-size uploads now stage once to measure, then upload with the measured total.
+- Tooling note: job log download redirects to a blob host that is not reachable from the agent sandbox; read CI logs from the `ci-logs` branch (scripts/ci_publish_log.sh) instead.

@@ -160,18 +160,17 @@ class TransferManager(
                     update(id) { it.copy(status = TransferStatus.Running, errorMessage = null) }
                     val serverOffset = runCatching { client.getUploadOffset(id) }.getOrDefault(0L)
                     openStream()?.use { rawStream ->
-                        val resolvedTotal = if (knownTotal >= 0L) knownTotal else {
-                            // If provider didn't supply size, fall back cleanly by measuring once into temp file.
+                        if (knownTotal >= 0L) {
+                            uploadFromStream(id, client, filename, rawStream, serverOffset, knownTotal, typePath, onComplete)
+                        } else {
+                            // Provider gave no size: stage once into a temp file to measure it.
                             val staged = File(tempDir, "$id.stage")
                             staged.outputStream().use { out -> rawStream.copyTo(out) }
-                            knownTotal = staged.length()
+                            val measured = staged.length()
+                            knownTotal = measured
                             staged.inputStream().use { stagedIn ->
-                                return@use uploadFromStream(id, client, filename, stagedIn, serverOffset, knownTotal, typePath, onComplete)
+                                uploadFromStream(id, client, filename, stagedIn, serverOffset, measured, typePath, onComplete)
                             }
-                        }
-                        if (knownTotal >= 0L) {
-                            uploadFromStream(id, client, filename, rawStream, serverOffset, resolvedTotal, typePath, onComplete)
-                            return
                         }
                     } ?: throw IOException("Could not open source file")
                     return

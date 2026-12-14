@@ -13,6 +13,7 @@ import com.motionsalt.agent.colab.ColabHostState
 import com.motionsalt.agent.data.AgentApiClient
 import com.motionsalt.agent.data.ApiException
 import com.motionsalt.agent.data.GitHubDataRepoClient
+import com.motionsalt.agent.data.LocalCacheStore
 import com.motionsalt.agent.data.TerminalFileItem
 import com.motionsalt.agent.data.TerminalFilePreview
 import com.motionsalt.agent.data.TerminalSessionResult
@@ -931,7 +932,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                         chats = cachedList?.value ?: emptyList(),
                         chatsUpdatedAtMs = cachedList?.updatedAtMs ?: 0L,
                         timeline = firstCached?.let { c -> TimelineReducer.fromEvents(c.value.events) } ?: emptyList(),
-                        currentChatId = firstCached?.value?.id,
+                        currentChatId = firstCached?.value?.chatId,
                         currentChatTitle = firstCached?.value?.title ?: "Saved chats",
                         statusText = if (cachedList == null) "Reading saved chats from your data repo..." else "",
                     )
@@ -1035,7 +1036,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update {
                 it.copy(
                     loadingChats = false,
-                    currentChatId = cached.value.id,
+                    currentChatId = cached.value.chatId,
                     currentChatTitle = cached.value.title,
                     timeline = TimelineReducer.fromEvents(cached.value.events),
                     saveStatusText = "Cached (${LocalCacheStore.formatUpdatedAgo(cached.updatedAtMs)})",
