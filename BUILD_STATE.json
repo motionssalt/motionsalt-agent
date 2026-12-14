@@ -110,8 +110,8 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T07:58:17Z",
-  "last_session_note": "Fix round 2 complete: G0-G3 verified; app-v1.0.13 released.",
+  "last_updated": "2026-12-14T08:26:08Z",
+  "last_session_note": "T1 and T2 verified green on GitHub Actions (runs 49243764652, 49243764639, 49243764707). Moving to T3.",
   "fix_round_1": {
     "status": "completed",
     "current_item": null,
@@ -202,14 +202,14 @@
       {
         "id": "T1",
         "title": "Reliable connection (429 backoff, account-free fallback, health checks, logs in cell)",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Root causes: (1) origin 502/incomplete response from swapped ReleaseStore args + short keep-alive (fixed earlier in G1); (2) Cloudflare 429 rate limiting on quick tunnel (handled via 60s cross-round cooldown + Pinggy/localhost.run fallbacks); (3) tunnel-smoke failed on bf8ef84 (49241956763) because tunnel._get queried system DNS first for fresh trycloudflare.com names, poisoning systemd-resolved negative cache while selfcheck._get/check_ws/tunnel_smoke lacked _public_dns fallback. Fixed in c81ecfa: trycloudflare.com probes 1.1.1.1/8.8.8.8 first without poisoning system DNS; selfcheck._get + check_ws + tunnel_smoke use _public_dns fallback; colab.py verifies HTTP + WS inside default open_tunnel so failed WS/health also falls back to SSH providers; statuspanel prints backend logs in cell. Verified green in CI: Tunnel Smoke Test 49243764652, Backend Tests 49243764639, G1 Repro 49243764707."
       },
       {
         "id": "T2",
         "title": "Terminal backend: agy in a pty over authenticated WebSocket, resize, reconnect keeps process (tmux or equivalent)",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "PTY + tmux persistence + authenticated WebSocket (/api/v1/term/ws) + resize + since= reconnect replay verified with fake_tui.py and real tmux in Backend Tests run 49243764639 (commit c81ecfa)."
       },
       {
         "id": "T3",
@@ -242,7 +242,13 @@
         "notes": ""
       }
     ],
-    "decisions": [],
+    "decisions": [
+      {
+        "t": "2026-12-14T08:26:08Z",
+        "decision": "Query public DNS (1.1.1.1/8.8.8.8) first for *.trycloudflare.com in tunnel._get and add _public_dns fallback to selfcheck HTTP + WS probes.",
+        "reason": "Run 49241956763 showed systemd-resolved caching NXDOMAIN for 60s when tunnel._get queried system DNS before Cloudflare DNS finished propagating, breaking selfcheck and tunnel_smoke immediately after check_public passed."
+      }
+    ],
     "known_issues": []
   }
 }
