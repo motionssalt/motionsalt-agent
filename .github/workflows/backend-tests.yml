@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Install tmux (terminal persistence tests)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq tmux
       - name: Install dependencies
         run: python -m pip install -r backend/requirements.txt
       - name: Run pytest

@@ -12,6 +12,7 @@ from . import auth
 from .diaglog import LogBuffer
 from .github_store import GitHubError, PublicRepoRefused
 from .runner import AgentSessionManager, agy_version
+from .terminal import TerminalManager, clamp_size
 
 
 class SessionInitReq(BaseModel):
@@ -55,8 +56,14 @@ class PermissionReq(BaseModel):
 _CLOUDFLARE_HIJACKED = {502, 504} | set(range(520, 530))
 
 
+class TermStartReq(BaseModel):
+    cols: int = 80
+    rows: int = 24
+    restart: bool = False
+
+
 def create_app(manager: AgentSessionManager, session_token: str, session_id: str = "local",
-               log: Optional[LogBuffer] = None) -> FastAPI:
+               log: Optional[LogBuffer] = None, terminal: Optional[TerminalManager] = None) -> FastAPI:
     app = FastAPI(title="MOTIONSALT Agent Host", docs_url=None, redoc_url=None)
     started_at = time.monotonic()
     log = log or LogBuffer()
@@ -250,5 +257,113 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
             pass
         finally:
             manager.unsubscribe(q)
+
+    # ---- terminal mode ---------------------------------------------------------------------
+    def _need_term() -> TerminalManager:
+        if terminal is None:
+            raise HTTPException(status_code=503, detail="Terminal mode is not enabled on this host.")
+        return terminal
+
+    @app.get("/api/v1/term/status")
+    async def term_status():
+        return _need_term().status()
+
+    @app.post("/api/v1/term/start")
+    async def term_start(req: TermStartReq):
+        tm = _need_term()
+        try:
+            if req.restart:
+                await tm.restart(req.cols, req.rows)
+            else:
+                await tm.ensure(req.cols, req.rows)
+        except Exception as e:  # noqa: BLE001
+            log.note(f"term/start failed: {type(e).__name__}: {e}", "ERROR")
+            raise HTTPException(status_code=424, detail=log.redact(f"Could not start the terminal: {e}"))
+        return {"ok": True, **tm.status()}
+
+    @app.post("/api/v1/term/stop")
+    async def term_stop():
+        await _need_term().stop()
+        return {"ok": True}
+
+    @app.websocket("/api/v1/term/ws")
+    async def term_ws(websocket: WebSocket):
+        supplied = auth.extract_token(websocket.headers, websocket.query_params)
+        if not auth.token_ok(supplied, session_token) or terminal is None:
+            await websocket.close(code=4401)
+            return
+        qp = websocket.query_params
+        cols, rows = clamp_size(qp.get("cols"), qp.get("rows"))
+        since = qp.get("since")
+        since_n = int(since) if since and since.isdigit() else None
+        await websocket.accept()
+        try:
+            sess = await terminal.ensure(cols, rows)
+        except Exception as e:  # noqa: BLE001
+            log.note(f"term/ws could not start: {type(e).__name__}: {e}", "ERROR")
+            await websocket.send_json({"t": "error", "message": log.redact(f"Could not start the terminal: {e}")})
+            await websocket.close(code=1011)
+            return
+        sess.resize(cols, rows)
+        q, replay, seq, partial = sess.subscribe(since_n)
+        await websocket.send_json({"t": "hello", "alive": sess.alive, "pid": sess.pid, "seq": seq,
+                                   "cols": sess.cols, "rows": sess.rows, "partial": partial,
+                                   "tmux": terminal.uses_tmux})
+        if replay:
+            await websocket.send_bytes(replay)
+        if sess.alive and since_n is not None:
+            sess.redraw()
+
+        async def pump_out():
+            while True:
+                try:
+                    kind, val = await asyncio.wait_for(q.get(), timeout=15.0)
+                except asyncio.TimeoutError:
+                    await websocket.send_json({"t": "ping"})
+                    continue
+                if kind == "data":
+                    await websocket.send_bytes(val)
+                elif kind == "exit":
+                    await websocket.send_json({"t": "exit", "code": val})
+                else:
+                    await websocket.send_json({"t": "overflow"})
+                    return
+
+        async def pump_in():
+            import json as _json
+            while True:
+                msg = await websocket.receive()
+                if msg.get("type") == "websocket.disconnect":
+                    return
+                if msg.get("bytes") is not None:
+                    sess.write(msg["bytes"])
+                    continue
+                text = msg.get("text") or ""
+                try:
+                    obj = _json.loads(text)
+                except ValueError:
+                    continue
+                t = obj.get("t")
+                if t == "in":
+                    sess.write(str(obj.get("d", "")).encode("utf-8"))
+                elif t == "resize":
+                    c, r = clamp_size(obj.get("cols"), obj.get("rows"))
+                    sess.resize(c, r)
+                elif t == "ping":
+                    await websocket.send_json({"t": "pong"})
+
+        tasks = [asyncio.create_task(pump_out()), asyncio.create_task(pump_in())]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        except WebSocketDisconnect:
+            pass
+        finally:
+            for t in tasks:
+                t.cancel()
+            sess.unsubscribe(q)
+            try:
+                await websocket.close()
+            except Exception:  # noqa: BLE001
+                pass
 
     return app
