@@ -63,6 +63,32 @@ class TerminalTranscriptBuffer(
     }
 
     @Synchronized
+    fun mergeHistoryLines(historyLines: List<String>) {
+        if (historyLines.isEmpty()) return
+        val cleaned = historyLines
+            .map { stripAnsiAndNormalize(it).trimEnd() }
+            .filter { it.isNotBlank() && !isNoiseOnly(it) }
+        if (cleaned.isEmpty()) return
+        val merged = ArrayDeque<String>()
+        for (line in cleaned) {
+            if (merged.lastOrNull() != line) merged.addLast(line)
+        }
+        for (line in lines) {
+            val tailCount = minOf(8, merged.size)
+            var dup = false
+            val start = merged.size - tailCount
+            var i = 0
+            for (m in merged) {
+                if (i >= start && m == line) { dup = true; break }
+                i++
+            }
+            if (!dup) merged.addLast(line)
+        }
+        lines.clear()
+        while (merged.size > maxLines) merged.removeFirst()
+        lines.addAll(merged)
+    }
+
     fun clear() {
         lines.clear()
         currentLine.clear()

@@ -15,7 +15,8 @@ enum class NotifAction {
 enum class AlertTarget(val wire: String) {
     ColabHost("colab_host"),
     ConfirmStop("confirm_stop"),
-    Chat("chat");
+    Chat("chat"),
+    Terminal("terminal");
 
     fun encode(): String = wire
 

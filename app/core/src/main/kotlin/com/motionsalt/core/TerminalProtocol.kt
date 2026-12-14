@@ -24,6 +24,7 @@ sealed class TermControlEvent {
     data object Overflow : TermControlEvent()
     data object Ping : TermControlEvent()
     data class Pong(val ts: Long? = null) : TermControlEvent()
+    data class Model(val agent: String, val routedVia: String, val agyModel: String) : TermControlEvent()
 }
 
 object TerminalProtocol {
@@ -92,6 +93,11 @@ object TerminalProtocol {
             "ack" -> TermControlEvent.Ack(obj.optString("id", ""))
             "overflow" -> TermControlEvent.Overflow
             "ping" -> TermControlEvent.Ping
+            "model" -> TermControlEvent.Model(
+                agent = obj.optString("agent", "agy"),
+                routedVia = obj.optString("routed_via", ""),
+                agyModel = obj.optString("agy_model", ""),
+            )
             "pong" -> TermControlEvent.Pong(
                 ts = if (obj.has("ts") && !obj.isNull("ts")) obj.optLong("ts") else null,
             )
