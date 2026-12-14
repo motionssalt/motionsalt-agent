@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">MOTIONSALT Agent</string>
+    <string name="chan_idle">Active session</string>
+    <string name="chan_progress">Connection progress</string>
+    <string name="chan_alert">Session alerts</string>
+    <string name="action_open">Open</string>
+    <string name="action_open_colab">Open Colab</string>
+    <string name="action_stop_colab">Stop session</string>
+    <string name="colab_disconnected_title">Colab disconnected</string>
+    <string name="colab_disconnected_title_acct">Colab disconnected (%1$s)</string>
+</resources>

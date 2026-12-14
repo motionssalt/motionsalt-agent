@@ -1,0 +1,135 @@
+name: Android Build, Tests & Release
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'app/**'
+      - '.github/workflows/android-build-release.yml'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish signed APK to GitHub Releases"
+        default: "true"
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.1'
+      - name: Install Android SDK
+        run: |
+          sdk=$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | sort -V | tail -1)
+          test -x "$sdk"
+          "$sdk" --licenses < <(yes) >/dev/null
+          "$sdk" "platforms;android-37.1" "build-tools;37.0.0"
+          test -f "$ANDROID_HOME/platforms/android-37.1/android.jar"
+      - name: JVM unit tests
+        working-directory: app
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          status=0
+          for attempt in 1 2 3; do
+            status=0
+            timeout 20m gradle --no-daemon --console=plain :core:test :colabhost:testDebugUnitTest :app:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/test.log" || status=$?
+            if [ "$status" = 0 ] || ! grep -q "Too Many Requests" "$RUNNER_TEMP/test.log"; then break; fi
+            echo "Maven rate limit (429), retrying in 60s"; sleep 60
+          done
+          cd ..
+          bash scripts/ci_publish_log.sh "android-tests-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/test.log" || true
+          exit $status
+
+  release:
+    needs: tests
+    if: github.event.inputs.release != 'false' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.1'
+      - name: Install Android SDK
+        run: |
+          sdk=$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | sort -V | tail -1)
+          test -x "$sdk"
+          "$sdk" --licenses < <(yes) >/dev/null
+          "$sdk" "platforms;android-37.1" "build-tools;37.0.0"
+          test -f "$ANDROID_HOME/platforms/android-37.1/android.jar"
+      - name: Build, sign and verify APKs
+        working-directory: app
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" && test -n "$ANDROID_KEYSTORE_PASSWORD" && test -n "$ANDROID_KEY_ALIAS" && test -n "$ANDROID_KEY_PASSWORD"
+          umask 077
+          export MSA_STORE_FILE="$RUNNER_TEMP/motionsalt-agent.p12"
+          trap 'rm -f "$MSA_STORE_FILE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$MSA_STORE_FILE"
+          export MSA_VERSION_PREFIX="1.0"
+          set +e
+          status=0
+          for attempt in 1 2 3; do
+            timeout 20m gradle --no-daemon --console=plain :app:assembleRelease 2>&1 | tee "$RUNNER_TEMP/apk.log"
+            status=${PIPESTATUS[0]}
+            if [ "$status" = 0 ] || ! grep -q "Too Many Requests" "$RUNNER_TEMP/apk.log"; then break; fi
+            echo "Maven rate limit (429), retrying in 60s"; sleep 60
+          done
+          set -e
+          if [ "$status" != 0 ]; then
+            cd ..
+            bash scripts/ci_publish_log.sh "apk-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/apk.log" || true
+            exit $status
+          fi
+          ver="$MSA_VERSION_PREFIX.$GITHUB_RUN_NUMBER"
+          apk_dir="app/build/outputs/apk/release"
+          expected="89858658fb8e119e68dc87b50a7997e272a8f37749a9733ad9c15063399d4ee7"
+          for abi in universal arm64-v8a armeabi-v7a x86_64; do
+            output=$(jq -r --arg abi "$abi" '.elements[] | select(if $abi=="universal" then (.filters|length)==0 else any(.filters[]; .filterType=="ABI" and .value==$abi) end) | .outputFile' "$apk_dir/output-metadata.json")
+            test -n "$output"
+            asset="$RUNNER_TEMP/MOTIONSALT-Agent-$ver-$abi.apk"
+            cp "$apk_dir/$output" "$asset"
+            certs=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$asset" 2>&1)
+            actual=$(printf "%s
+" "$certs" | sed -n 's/^.*[Ss]igner[^:]*: certificate SHA-256 digest: //p' | sort -u | tr -d '[:space:]')
+            manifest=$("$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$asset" 2>&1 | sed -n '1p')
+            echo "abi=$abi actual=$actual manifest=$manifest"
+            if [ "$actual" != "$expected" ] || [[ "$manifest" != "package: name='com.motionsalt.agent' versionCode='$GITHUB_RUN_NUMBER' versionName='$ver'"* ]]; then
+              echo "VERIFY FAILED"
+              exit 1
+            fi
+          done
+      - name: Publish immutable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver="1.0.$GITHUB_RUN_NUMBER"
+          tag="app-v$ver"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists"
+            exit 0
+          fi
+          gh release create "$tag" "$RUNNER_TEMP"/MOTIONSALT-Agent-"$ver"-*.apk             --target "$GITHUB_SHA"             --title "MOTIONSALT Agent $ver"             --notes "Signed release build $ver (versionCode $GITHUB_RUN_NUMBER, minSdk 26). Universal + arm64-v8a, armeabi-v7a, x86_64 APKs."
