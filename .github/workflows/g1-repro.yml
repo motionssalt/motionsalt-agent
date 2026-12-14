@@ -24,11 +24,6 @@ jobs:
           python3 -u scripts/g1_repro.py > "$RUNNER_TEMP/g1.log" 2>&1 || echo "EXIT $?" >> "$RUNNER_TEMP/g1.log"
       - name: Publish log
         if: always()
-        run: |
-          mkdir -p /tmp/pub && tail -c 150000 "$RUNNER_TEMP/g1.log" > /tmp/pub/g1-${{ github.run_id }}.txt || echo "no log" > /tmp/pub/g1-${{ github.run_id }}.txt
-          git config user.name ci && git config user.email ci@users.noreply.github.com
-          git checkout --orphan ci-g1-${{ github.run_id }}
-          git rm -rf -q . || true
-          cp /tmp/pub/*.txt . 
-          git add *.txt && git commit -q -m "g1 log"
-          git push -q origin HEAD:refs/heads/ci-g1-log -f
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_log_api.py g1-${{ github.run_id }} "$RUNNER_TEMP/g1.log"
