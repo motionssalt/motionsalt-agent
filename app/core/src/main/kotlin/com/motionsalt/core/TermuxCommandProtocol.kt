@@ -34,11 +34,11 @@ object TermuxCommandProtocol {
     fun buildRunHostScript(update: Boolean = false): String {
         if (!update) {
             return (
-                "if [ -x "\$HOME/.local/share/motionsalt-agent/venv/bin/python" ] && " +
-                    "[ -d "\$HOME/.local/share/motionsalt-agent/app/backend/agyhost" ]; then " +
-                    "PYTHONPATH="\$HOME/.local/share/motionsalt-agent/app/backend" " +
-                    ""\$HOME/.local/share/motionsalt-agent/venv/bin/python" -m agyhost.local_host " +
-                    "--daemon --state-dir "\${MSA_STATE_DIR:-\$HOME/.config/motionsalt-agent}"; " +
+                "if [ -x \"\$HOME/.local/share/motionsalt-agent/venv/bin/python\" ] && " +
+                    "[ -d \"\$HOME/.local/share/motionsalt-agent/app/backend/agyhost\" ]; then " +
+                    "PYTHONPATH=\"\$HOME/.local/share/motionsalt-agent/app/backend\" " +
+                    "\"\$HOME/.local/share/motionsalt-agent/venv/bin/python\" -m agyhost.local_host " +
+                    "--daemon --state-dir \"\${MSA_STATE_DIR:-\$HOME/.config/motionsalt-agent}\"; " +
                     "else curl -fsSL $START_SCRIPT_URL | bash -s -- --no-open; fi"
                 )
         }

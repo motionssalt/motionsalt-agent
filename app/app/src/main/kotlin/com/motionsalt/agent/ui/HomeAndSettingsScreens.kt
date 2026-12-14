@@ -444,8 +444,7 @@ fun TermuxLocalHostCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "First-time Termux command:
-${TermuxCommandProtocol.TERMUX_BOOTSTRAP_CMD}",
+                    text = "First-time Termux command:\n${TermuxCommandProtocol.TERMUX_BOOTSTRAP_CMD}",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(10.dp),
