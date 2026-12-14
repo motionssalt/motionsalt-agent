@@ -320,6 +320,7 @@ class AgentApiClient(
         runWithoutAsking: Boolean = true,
         agent: String = "agy",
         teammate: String = "",
+        theme: String? = null,
     ): TerminalSessionResult {
         val body = JSONObject()
             .put("github_pat", pat)
@@ -328,6 +329,7 @@ class AgentApiClient(
             .put("run_without_asking", runWithoutAsking)
             .put("agent", agent)
             .put("teammate", teammate)
+            .apply { if (theme != null) put("theme", theme) }
             .toString()
             .toRequestBody(jsonMedia)
         val res = execJson(reqBuilder("/api/v1/term/session").post(body).build())
@@ -354,10 +356,11 @@ class AgentApiClient(
         return execJson(reqBuilder("/api/v1/term/keys").post(body).build())
     }
 
-    fun updateTerminalConfig(runWithoutAsking: Boolean? = null, agent: String? = null): JSONObject {
+    fun updateTerminalConfig(runWithoutAsking: Boolean? = null, agent: String? = null, theme: String? = null): JSONObject {
         val obj = JSONObject()
         if (runWithoutAsking != null) obj.put("run_without_asking", runWithoutAsking)
         if (agent != null) obj.put("agent", agent)
+        if (theme != null) obj.put("theme", theme)
         return execJson(reqBuilder("/api/v1/term/config").post(obj.toString().toRequestBody(jsonMedia)).build())
     }
 
@@ -381,6 +384,18 @@ class AgentApiClient(
         val body = bodyObj.toString()
             .toRequestBody(jsonMedia)
         return execJson(reqBuilder("/api/v1/term/start").post(body).build())
+    }
+
+    fun termStatus(): JSONObject =
+        execJson(reqBuilder("/api/v1/term/status").get().build())
+
+    fun freellmStatus(): JSONObject =
+        execJson(reqBuilder("/api/v1/freellm/status").get().build())
+
+    fun termHistory(lines: Int = 2000): List<String> {
+        val res = execJson(reqBuilder("/api/v1/term/history?lines=$lines").get().build())
+        val arr = res.optJSONArray("lines") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optString(it, null) }
     }
 
     fun termStop() {

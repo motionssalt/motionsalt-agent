@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -15,14 +16,12 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.motionsalt.core.AlertTarget
 import com.motionsalt.core.NotifChannel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 class SessionService : Service() {
     private lateinit var manager: NotificationManager
     private var foreground = false
     private var wake: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -38,21 +37,22 @@ class SessionService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_REPOST -> {
-                if (foreground) manager.notify(ID, buildNotification(currentStatusText))
+                if (foreground) runCatching { manager.notify(ID, buildNotification(currentStatusText, currentTitle)) }
                 return START_STICKY
             }
         }
-        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "MOTIONSALT Agent"
+        val title = intent?.getStringExtra(EXTRA_TITLE) ?: currentTitle
         val text = intent?.getStringExtra(EXTRA_TEXT) ?: currentStatusText
+        currentTitle = title
         currentStatusText = text
         val notif = buildNotification(text, title)
         if (!foreground) {
             startForeground(ID, notif)
             foreground = true
         } else {
-            manager.notify(ID, notif)
+            runCatching { manager.notify(ID, notif) }
         }
-        acquireWake()
+        acquireLocks()
         return START_STICKY
     }
 
@@ -63,12 +63,12 @@ class SessionService : Service() {
     }
 
     override fun onDestroy() {
-        releaseWake()
+        releaseLocks()
         foreground = false
         super.onDestroy()
     }
 
-    private fun acquireWake() {
+    private fun acquireLocks() {
         runCatching {
             val lock = wake ?: getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "motionsalt:agent_service")
@@ -76,17 +76,33 @@ class SessionService : Service() {
                     setReferenceCounted(false)
                     wake = this
                 }
-            lock.acquire(30 * 60 * 1000L)
+            lock.acquire(60 * 60 * 1000L)
+        }
+        runCatching {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return@runCatching
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                @Suppress("DEPRECATION")
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+            val w = wifiLock ?: wm.createWifiLock(mode, "motionsalt:agent_wifi").apply {
+                setReferenceCounted(false)
+                wifiLock = this
+            }
+            if (!w.isHeld) w.acquire()
         }
     }
 
-    private fun releaseWake() {
+    private fun releaseLocks() {
         runCatching { if (wake?.isHeld == true) wake?.release() }
         wake = null
+        runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
+        wifiLock = null
     }
 
     private fun shutDown() {
-        releaseWake()
+        releaseLocks()
         if (foreground) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             foreground = false
@@ -99,7 +115,9 @@ class SessionService : Service() {
         val openIntent = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(this, MainActivity::class.java)
+                .putExtra(EXTRA_ALERT_TARGET, AlertTarget.Terminal.encode())
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val colabIntent = PendingIntent.getActivity(
@@ -136,6 +154,8 @@ class SessionService : Service() {
     companion object {
         private const val TAG = "SessionService"
         const val ID = 510
+        const val ID_CONNECTED = 520
+        const val ID_AGENT_EVENT = 530
         const val ID_DISCONNECT = 599
         const val EXTRA_TITLE = "title"
         const val EXTRA_TEXT = "text"
@@ -145,13 +165,22 @@ class SessionService : Service() {
         private val ACCENT = Color.parseColor("#28C3B9")
 
         @Volatile
-        var currentStatusText: String = "Colab session active"
+        var currentTitle: String = "MOTIONSALT Agent"
+
+        @Volatile
+        var currentStatusText: String = "Session active"
+
         var onStopRequested: (() -> Unit)? = null
 
         fun ensureChannels(ctx: Context) {
-            val mgr = ctx.getSystemService(NotificationManager::class.java)
+            val mgr = ctx.getSystemService(NotificationManager::class.java) ?: return
             mgr.createNotificationChannel(
                 NotificationChannel(NotifChannel.Idle.id, ctx.getString(R.string.chan_idle), NotificationManager.IMPORTANCE_LOW).apply {
+                    setShowBadge(false)
+                },
+            )
+            mgr.createNotificationChannel(
+                NotificationChannel(NotifChannel.Progress.id, "Session status", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     setShowBadge(false)
                 },
             )
@@ -173,32 +202,87 @@ class SessionService : Service() {
             }
         }
 
-        fun postDisconnectAlert(ctx: Context, reason: String, accountNickname: String?) {
-            ensureChannels(ctx)
-            val mgr = ctx.getSystemService(NotificationManager::class.java)
-            val title = if (accountNickname.isNullOrBlank()) {
-                ctx.getString(R.string.colab_disconnected_title)
-            } else {
-                ctx.getString(R.string.colab_disconnected_title_acct, accountNickname)
+        /** A6: Post alert when session connects. */
+        fun postConnectedAlert(ctx: Context, agentLabel: String, accountNickname: String?) {
+            runCatching {
+                ensureChannels(ctx)
+                val mgr = ctx.getSystemService(NotificationManager::class.java) ?: return
+                val who = if (accountNickname.isNullOrBlank()) agentLabel else "$agentLabel · $accountNickname"
+                val openIntent = PendingIntent.getActivity(
+                    ctx,
+                    ID_CONNECTED,
+                    Intent(ctx, MainActivity::class.java)
+                        .putExtra(EXTRA_ALERT_TARGET, AlertTarget.Terminal.encode())
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                val notif = Notification.Builder(ctx, NotifChannel.Progress.id)
+                    .setSmallIcon(R.drawable.ic_stat_brand)
+                    .setColor(ACCENT)
+                    .setContentTitle("Connected")
+                    .setContentText("$who is ready.")
+                    .setAutoCancel(true)
+                    .setContentIntent(openIntent)
+                    .build()
+                mgr.notify(ID_CONNECTED, notif)
             }
-            val openColabIntent = PendingIntent.getActivity(
-                ctx,
-                ID_DISCONNECT,
-                Intent(ctx, MainActivity::class.java)
-                    .putExtra(EXTRA_ALERT_TARGET, AlertTarget.ColabHost.encode())
-                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            val notif = Notification.Builder(ctx, NotifChannel.Alert.id)
-                .setSmallIcon(R.drawable.ic_stat_brand)
-                .setColor(ACCENT)
-                .setContentTitle(title)
-                .setContentText(reason)
-                .setStyle(Notification.BigTextStyle().bigText(reason))
-                .setAutoCancel(true)
-                .setContentIntent(openColabIntent)
-                .build()
-            mgr.notify(ID_DISCONNECT, notif)
+        }
+
+        /** A6: Post high-priority alert when the agent finishes or is waiting for input. */
+        fun postAgentAlert(ctx: Context, title: String, body: String) {
+            runCatching {
+                ensureChannels(ctx)
+                val mgr = ctx.getSystemService(NotificationManager::class.java) ?: return
+                val openIntent = PendingIntent.getActivity(
+                    ctx,
+                    ID_AGENT_EVENT,
+                    Intent(ctx, MainActivity::class.java)
+                        .putExtra(EXTRA_ALERT_TARGET, AlertTarget.Terminal.encode())
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                val notif = Notification.Builder(ctx, NotifChannel.Alert.id)
+                    .setSmallIcon(R.drawable.ic_stat_brand)
+                    .setColor(ACCENT)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(Notification.BigTextStyle().bigText(body))
+                    .setAutoCancel(true)
+                    .setContentIntent(openIntent)
+                    .build()
+                mgr.notify(ID_AGENT_EVENT, notif)
+            }
+        }
+
+        /** A6: Post high-priority alert when disconnected or Colab runtime ended. */
+        fun postDisconnectAlert(ctx: Context, reason: String, accountNickname: String?) {
+            runCatching {
+                ensureChannels(ctx)
+                val mgr = ctx.getSystemService(NotificationManager::class.java) ?: return
+                val title = if (accountNickname.isNullOrBlank()) {
+                    ctx.getString(R.string.colab_disconnected_title)
+                } else {
+                    ctx.getString(R.string.colab_disconnected_title_acct, accountNickname)
+                }
+                val openColabIntent = PendingIntent.getActivity(
+                    ctx,
+                    ID_DISCONNECT,
+                    Intent(ctx, MainActivity::class.java)
+                        .putExtra(EXTRA_ALERT_TARGET, AlertTarget.ColabHost.encode())
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                val notif = Notification.Builder(ctx, NotifChannel.Alert.id)
+                    .setSmallIcon(R.drawable.ic_stat_brand)
+                    .setColor(ACCENT)
+                    .setContentTitle(title)
+                    .setContentText(reason)
+                    .setStyle(Notification.BigTextStyle().bigText(reason))
+                    .setAutoCancel(true)
+                    .setContentIntent(openColabIntent)
+                    .build()
+                mgr.notify(ID_DISCONNECT, notif)
+            }
         }
 
         fun stop(ctx: Context) {

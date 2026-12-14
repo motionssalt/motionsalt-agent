@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
@@ -17,6 +18,9 @@ import com.motionsalt.agent.data.AgentApiClient
 import com.motionsalt.agent.data.AppPrefs
 import com.motionsalt.agent.data.LocalCacheStore
 import com.motionsalt.core.QueuedTerminalSend
+import com.motionsalt.core.AgentAlert
+import com.motionsalt.core.AgentAlertKind
+import com.motionsalt.core.AgentNotificationDetector
 import com.motionsalt.core.TermControlEvent
 import com.motionsalt.core.TerminalKey
 import com.motionsalt.core.TerminalKeys
@@ -71,6 +75,12 @@ data class TerminalUiState(
     val searchQuery: String = "",
     val searchMatchTotal: Int = 0,
     val searchMatchIndex: Int = 0,
+    val isAlternateBuffer: Boolean = false,
+    val atBottom: Boolean = true,
+    val routedViaModel: String = "",
+    val agyModel: String = "",
+    val historyLoading: Boolean = false,
+    val showTranscriptView: Boolean = false,
 ) {
     val activeSignInUrl: String?
         get() = signInUrls.firstOrNull { it !in dismissedSignInUrls }
@@ -82,10 +92,13 @@ class TerminalWebViewController(
     private val onNote: (String) -> Unit,
     private val prefs: AppPrefs? = null,
     private val cacheStore: LocalCacheStore? = null,
+    private val onAgentAlert: (AgentAlert) -> Unit = {},
+    private val agentLabelProvider: () -> String = { "Agent" },
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val sendQueue = TerminalSendQueue()
     private val transcriptBuffer = TerminalTranscriptBuffer(maxLines = 5000)
+    private val alertDetector = AgentNotificationDetector()
 
     private val _state = MutableStateFlow(
         TerminalUiState(
@@ -106,6 +119,7 @@ class TerminalWebViewController(
     private var reconnectJob: Job? = null
     private var pingJob: Job? = null
     private var persistJob: Job? = null
+    private var alertTickJob: Job? = null
     private var reconnectAttempts = 0
     private var lastSeq: Long = -1L
     private var compressedProtocol = false
@@ -222,6 +236,13 @@ class TerminalWebViewController(
         wv.overScrollMode = View.OVER_SCROLL_NEVER
         wv.isFocusable = true
         wv.isFocusableInTouchMode = true
+        wv.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            false
+        }
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -527,6 +548,42 @@ class TerminalWebViewController(
 
     fun searchTranscript(query: String): List<Int> = transcriptBuffer.search(query)
 
+    fun setTranscriptViewVisible(visible: Boolean) {
+        _state.update { it.copy(showTranscriptView = visible) }
+    }
+
+    fun hasAttachedWebView(): Boolean = webView != null
+
+    /** A4: Fetch tmux pane scrollback history and merge into local readable transcript. */
+    fun loadRemoteHistory(lines: Int = 2000) {
+        val client = activeClient ?: return
+        if (_state.value.historyLoading) return
+        _state.update { it.copy(historyLoading = true) }
+        scope.launch(Dispatchers.IO) {
+            runCatching { client.termHistory(lines) }
+                .onSuccess { remote ->
+                    if (remote.isNotEmpty()) {
+                        transcriptBuffer.mergeHistoryLines(remote)
+                        val snap = transcriptBuffer.snapshotLines()
+                        val now = System.currentTimeMillis()
+                        cacheStore?.saveTranscriptJson(activeAccountId, transcriptBuffer.toJson(), now)
+                        _state.update {
+                            it.copy(
+                                transcriptLines = snap,
+                                transcriptUpdatedAtMs = now,
+                                historyLoading = false,
+                            )
+                        }
+                    } else {
+                        _state.update { it.copy(historyLoading = false) }
+                    }
+                }
+                .onFailure {
+                    _state.update { it.copy(historyLoading = false) }
+                }
+        }
+    }
+
     fun focusTerminal() {
         val wv = webView ?: return
         mainHandler.post {
@@ -543,6 +600,8 @@ class TerminalWebViewController(
         reconnectJob = null
         pingJob?.cancel()
         pingJob = null
+        alertTickJob?.cancel()
+        alertTickJob = null
         webSocket?.close(1000, "detach")
         webSocket = null
     }
@@ -571,6 +630,7 @@ class TerminalWebViewController(
                     if (lastSeq >= 0) lastSeq += raw.size
                     appendLocalScrollback(raw)
                     transcriptBuffer.appendOutput(raw)
+                    alertDetector.onOutput(raw, System.currentTimeMillis(), agentLabelProvider())?.let { onAgentAlert(it) }
                     enqueueOutput(raw)
                     schedulePersistLocal()
                 }
@@ -621,6 +681,7 @@ class TerminalWebViewController(
                 }
                 mainHandler.post { evalJs("window.msaTerm&&window.msaTerm.fit()") }
                 startPingLoop(client)
+                startAlertTickLoop(client)
                 drainSendQueue()
             }
             is TermControlEvent.Ack -> {
@@ -636,8 +697,24 @@ class TerminalWebViewController(
                 val rtt = (System.currentTimeMillis() - ts).toInt().coerceIn(0, 60_000)
                 _state.update { it.copy(latencyMs = rtt) }
             }
+            is TermControlEvent.Model -> {
+                _state.update {
+                    it.copy(
+                        routedViaModel = ev.routedVia.ifBlank { it.routedViaModel },
+                        agyModel = ev.agyModel.ifBlank { it.agyModel },
+                    )
+                }
+            }
             is TermControlEvent.Exit -> {
+                alertDetector.reset()
                 _state.update { it.copy(alive = false, exitedCode = ev.code) }
+                onAgentAlert(
+                    AgentAlert(
+                        AgentAlertKind.RuntimeEnded,
+                        "${agentLabelProvider()} stopped",
+                        "Process exited (code ${ev.code}). Tap to open the terminal.",
+                    ),
+                )
             }
             is TermControlEvent.Error -> {
                 _state.update {
@@ -654,6 +731,16 @@ class TerminalWebViewController(
                 mainHandler.post { openSocket(useSince = false) }
             }
             is TermControlEvent.Ping, null -> Unit
+        }
+    }
+
+    private fun startAlertTickLoop(client: AgentApiClient) {
+        alertTickJob?.cancel()
+        alertTickJob = scope.launch(Dispatchers.IO) {
+            while (isActive && activeClient === client && _state.value.connected) {
+                delay(1_000)
+                alertDetector.onTick(System.currentTimeMillis(), agentLabelProvider())?.let { onAgentAlert(it) }
+            }
         }
     }
 
@@ -806,6 +893,22 @@ class TerminalWebViewController(
         fun onSignIn(urlsJson: String) {
             val urls = TerminalKeys.extractSignInUrls(urlsJson)
             _state.update { it.copy(signInUrls = urls) }
+        }
+
+        @JavascriptInterface
+        fun onScrollState(isAlt: Boolean, atBottom: Boolean, baseY: Int, viewportY: Int) {
+            _state.update { it.copy(isAlternateBuffer = isAlt, atBottom = atBottom) }
+        }
+
+        @JavascriptInterface
+        fun onNotify(title: String, body: String) {
+            if (title == "bell" && body.isBlank()) {
+                alertDetector.onOscNotify("", "Needs your attention in terminal.", System.currentTimeMillis(), agentLabelProvider())
+                    ?.let { onAgentAlert(it) }
+            } else {
+                alertDetector.onOscNotify(title, body, System.currentTimeMillis(), agentLabelProvider())
+                    ?.let { onAgentAlert(it) }
+            }
         }
     }
 }
