@@ -107,7 +107,7 @@ def serve_blocking(
     session_id = "termux-" + uuid.uuid4().hex[:8]
     bind_port = port if port > 0 else _free_port()
 
-    manager = AgentSessionManager(agy_bin=resolved_agy)
+    manager = AgentSessionManager(agy_bin=resolved_agy, workspaces_root=sdir / "workspaces")
     log = diaglog.attach(diaglog.LogBuffer([token]))
     workdir = default_workdir(manager.workspaces_root)
     term = TerminalManager(
