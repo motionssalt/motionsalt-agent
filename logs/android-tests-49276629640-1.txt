@@ -1,0 +1,89 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.7.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:processResources NO-SOURCE
+> Task :core:processTestResources NO-SOURCE
+> Task :colabhost:preBuild UP-TO-DATE
+> Task :colabhost:preDebugBuild UP-TO-DATE
+> Task :colabhost:generateDebugResources
+> Task :colabhost:packageDebugResources
+> Task :colabhost:processDebugNavigationResources
+> Task :colabhost:preDebugUnitTestBuild UP-TO-DATE
+> Task :colabhost:javaPreCompileDebug
+> Task :colabhost:writeDebugAarMetadata
+> Task :colabhost:mapDebugSourceSetPaths
+> Task :colabhost:parseDebugLocalResources
+> Task :colabhost:checkDebugUnitTestAarMetadata
+> Task :colabhost:compileDebugLibraryResources
+> Task :colabhost:mapDebugUnitTestSourceSetPaths
+> Task :colabhost:generateDebugRFile
+> Task :colabhost:generateDebugUnitTestResources
+> Task :colabhost:extractDeepLinksDebug
+> Task :colabhost:javaPreCompileDebugUnitTest
+> Task :colabhost:generateDebugUnitTestAssets UP-TO-DATE
+> Task :colabhost:generateDebugAssets UP-TO-DATE
+> Task :colabhost:mergeDebugAssets
+> Task :colabhost:mergeDebugUnitTestResources
+> Task :colabhost:processDebugManifest
+> Task :colabhost:mergeDebugUnitTestAssets
+> Task :colabhost:mergeDebugUnitTestManifest
+> Task :colabhost:processDebugUnitTestManifest
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :colabhost:processDebugUnitTestResources
+> Task :app:processDebugNavigationResources
+> Task :colabhost:packageDebugUnitTestForUnitTest
+> Task :colabhost:generateDebugUnitTestConfig
+> Task :app:javaPreCompileDebug
+> Task :app:parseDebugLocalResources
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugRFile
+> Task :app:compileDebugNavigationResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:processDebugManifestForPackage
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:mergeDebugResources
+> Task :app:mergeDebugUnitTestManifest
+> Task :app:processDebugUnitTestManifest
+> Task :app:processDebugResources
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:generateDebugUnitTestConfig
+> Task :core:compileKotlin
+> Task :core:compileJava NO-SOURCE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar
+> Task :core:compileTestKotlin
+> Task :core:compileTestJava NO-SOURCE
+> Task :core:testClasses UP-TO-DATE
+
+> Task :core:test FAILED
+
+PartACoreTest > transcriptBufferStripsAnsiDeduplicatesAndSearchesLocally FAILED
+    java.lang.AssertionError at PartACoreTest.kt:92
+
+33 tests completed, 1 failed
+
+> Task :colabhost:compileDebugKotlin
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797248034273.json
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':core:test'.
+> There were failing tests. See the report at: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/build/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 33s
+51 actionable tasks: 51 executed
