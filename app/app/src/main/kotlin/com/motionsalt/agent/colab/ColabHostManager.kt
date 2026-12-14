@@ -111,8 +111,7 @@ class ColabHostManager(
                         isLoading = snap.isLoading,
                         hasPopup = snap.hasPopup,
                         multiProfileSupported = snap.multiProfileSupported,
-                        hasWebView = controller.webView != null,
-                isSessionActive = snap.keepAliveActive,
+                        isSessionActive = snap.keepAliveActive,
                     )
                 }
             }
