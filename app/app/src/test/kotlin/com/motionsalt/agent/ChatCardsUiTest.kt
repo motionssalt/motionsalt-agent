@@ -25,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-mdpi", application = Application::class)
 class ChatCardsUiTest {
     @get:Rule
     val rule = createComposeRule()
@@ -113,12 +113,16 @@ class ChatCardsUiTest {
         rule.onNodeWithText("Everything passed.").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Tunnel lost").performScrollTo().assertIsDisplayed()
 
-        // Expand Reasoning card & Execute Tool card, and tap Permission choice
+        // Expand Reasoning card & Execute Tool card
         rule.onNodeWithText("Reasoning").performScrollTo().performClick()
         rule.onNodeWithText("Checking module graph").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("pytest -q").performScrollTo().performClick()
         rule.onNodeWithText("5 passed").performScrollTo().assertIsDisplayed()
+
+        // Scroll outer column to PermissionCard before tapping option button inside horizontalScroll Row
+        rule.onNodeWithText("Deny").performScrollTo()
         rule.onNodeWithText("Allow once").performScrollTo().performClick()
+        rule.waitForIdle()
         assertEquals("allow" to "Allow once", chosenOption)
     }
 }

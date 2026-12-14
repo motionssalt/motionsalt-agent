@@ -9,10 +9,10 @@ import org.junit.Test
 class GitHubDataRepoClientTest {
     @Test
     fun refusesPublicCodeRepoAndPublicFlag() {
-        assertThrows(IllegalArgumentException::class.java) {
+        assertThrows(IllegalStateException::class.java) {
             DataRepoGuard.requirePrivateTarget("motionssalt/motionsalt-agent", true)
         }
-        assertThrows(IllegalArgumentException::class.java) {
+        assertThrows(IllegalStateException::class.java) {
             DataRepoGuard.requirePrivateTarget("motionssalt/motionsalt-agent-data", false)
         }
         DataRepoGuard.requirePrivateTarget("motionssalt/motionsalt-agent-data", true)
