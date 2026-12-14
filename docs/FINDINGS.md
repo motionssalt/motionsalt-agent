@@ -313,3 +313,24 @@ Intent: implement Part A (A2-A7) systematically, keeping all WebView/scrollback 
 - Added `round_fixes_ui` section (A1-A8) to `BUILD_STATE.json`.
 - Baseline release: `app-v1.0.36`.
 - Scope for this session: Part A (A1-A8) fixes + regression tests + signed APK release. Stop before Part B.
+
+
+## 2026-12-14T13:57:17Z Round Fixes & UI — Part A (A1-A8) released as app-v1.0.41 (STOP GATE)
+- **OpenCode v2.5.1 & FreeLLMAPI v0.16.72 probe (`reports/spike-49300623195.md`)**:
+  - OpenCode v2.5.1 built-in theme names include `"opencode"` and `"github"`; live mode is stored in `~/.config/opencode/tui.json` (`theme`, `theme_mode`) and `~/.local/state/opencode/kv.json` (`theme_mode`).
+  - FreeLLMAPI v0.16.72 sets `X-Routed-Via: <platform>/<modelId>` on `/v1/chat/completions`, `/v1/messages`, and `/v1/responses` (and `"cache"` / `"idempotency"` on replays).
+- **Implemented & verified A1-A8**:
+  - A1: BackHandler hierarchy (`SessionNavigation.resolveBack`) + route back stack + Home moves task to back.
+  - A2: Persistent Colab & Terminal WebViews in `AppRoot` + `SessionService` wake lock & WiFiLock.
+  - A3: Explicit Minimize buttons for Colab & Terminal + compact `MinimizedSessionBar` restore bar.
+  - A4: `tmux set -g mouse on` + `/api/v1/term/history`, alt-screen SGR wheel / arrow fallback + normal-buffer momentum, `requestDisallowInterceptTouchEvent`, full-height `InlineTranscriptHistoryView` + `"Load tmux history"` + Jump to bottom.
+  - A5: Upscaler-style `Permissions.kt` with `POST_NOTIFICATIONS` system popup and `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` direct dialog.
+  - A6: Distinct `SessionService` notifications (ongoing `510`, connected `520`, agent finished / waiting `530`, disconnected / runtime ended `599`) + `AgentNotificationDetector` + OSC 9/777/bell forwarding.
+  - A7: Loopback `RoutedViaProxy` in `freellm.py` + WS `model` events + `/api/v1/term/status` + `/api/v1/freellm/status` + `"Now using: provider/model"` strip.
+  - A8: Full 16-color >=4.5:1 WCAG ANSI light/dark palettes + OSC 11/10 replies + `COLORFGBG` + live OpenCode theme sync via `/api/v1/term/config`.
+- **CI Verification**:
+  - Backend tests (`49301443052`): 99 passed, 0 failed.
+  - Terminal JS tests (local + CI `49301884191`): 4/4 suites passed.
+  - Android build, unit/Robolectric tests & signed release (`49301884191`): green (`BUILD SUCCESSFUL`).
+- **Release**: `app-v1.0.41` (https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.41, commit `8729875`, versionCode `41`, same signing key, `com.motionsalt.agent`, 4 verified APKs).
+- **STOP GATE**: Stopping here. Part B UI rebuild must run in a fresh session.

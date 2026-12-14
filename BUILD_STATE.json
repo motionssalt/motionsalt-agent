@@ -2,7 +2,7 @@
   "project": "motionsalt-agent",
   "repo": "motionssalt/motionsalt-agent",
   "goal": "Native Android chat front end to Antigravity CLI (agy) running in Google Colab",
-  "status": "in_progress",
+  "status": "part_a_released_stop_gate",
   "current_phase": "round_fixes_ui",
   "queue": [
     {
@@ -93,6 +93,21 @@
       "t": "2026-12-14T07:00:20Z",
       "decision": "Disconnect and stop runtime = best-effort backend shutdown + destroy Colab WebView tab; no DOM-scripted Colab menu click.",
       "reason": "Brittle, unverifiable without Victor's account; closing the tab releases the idle runtime."
+    },
+    {
+      "t": "2026-12-14T13:57:17Z",
+      "decision": "Capture FreeLLMAPI X-Routed-Via via a zero-dependency loopback streaming reverse proxy (RoutedViaProxy) inside freellm.py instead of modifying pinned FreeLLMAPI v0.16.72 source.",
+      "reason": "Keeps upstream FreeLLMAPI unmodified, stays strictly on 127.0.0.1, preserves SSE streaming byte-for-byte, and ignores 'cache'/'idempotency' header markers so the UI keeps showing provider/model."
+    },
+    {
+      "t": "2026-12-14T13:57:17Z",
+      "decision": "Verify OpenCode v2.5.1 theme keys via spike 49300623195 and write tui.json (theme='opencode', theme_mode), kv.json (theme_mode), opencode.json (theme='opencode'), and COLORFGBG.",
+      "reason": "Matches OpenCode v2.5.1 binary behavior and syncs live theme flips without restarting the session."
+    },
+    {
+      "t": "2026-12-14T13:57:17Z",
+      "decision": "Combine tmux 'set -g mouse on', JS SGR wheel/arrow forwarding in alternate screen, normal-buffer local momentum scrolling, and a full-height InlineTranscriptHistoryView backed by local buffer + /api/v1/term/history.",
+      "reason": "Guarantees touch scrolling with history works even when TUIs (agy / OpenCode) aggressively redraw the alternate screen."
     }
   ],
   "known_issues": [
@@ -101,8 +116,8 @@
     "Background keep-alive under Android Doze / screen-off behavior depends on device OEM battery policy and must be tested on a physical phone."
   ],
   "deployment": {
-    "release_tag": "app-v1.0.36",
-    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.36",
+    "release_tag": "app-v1.0.41",
+    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.41",
     "secrets_expected": [
       "KEYSTORE_B64",
       "KEYSTORE_PASSWORD",
@@ -110,8 +125,8 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T13:43:55Z",
-  "last_session_note": "All opencode_round items (Part A A1-A7 and Part B B1-B7) complete; 94 backend tests and all Android tests green; signed release app-v1.0.36 published.",
+  "last_updated": "2026-12-14T13:57:17Z",
+  "last_session_note": "round_fixes_ui Part A (A1-A8) completed, verified (99 backend tests, 4/4 JS suites, all :core/:colabhost/:app Android tests green), and signed release app-v1.0.41 published. STOP GATE reached \u2014 Part B is reserved for a fresh session.",
   "fix_round_1": {
     "status": "completed",
     "current_item": null,
@@ -410,61 +425,63 @@
     "known_issues": []
   },
   "round_fixes_ui": {
-    "status": "in_progress",
+    "status": "part_a_done_waiting_for_part_b_session",
     "started_at": "2026-12-14T13:43:55Z",
     "part_a": [
       {
         "id": "A1",
         "title": "Back button navigation & panel close; home keeps session running",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Unified BackHandler hierarchy via SessionNavigation.resolveBack (closes popups/dialogs/menus/search/transcript/drawer first, pops route history stack, Home moves task to back leaving session running). Verified in PartAFixesCoreTest & PartAFixesUiTest."
       },
       {
         "id": "A2",
         "title": "Preserve Colab browser, terminal, scroll, drafts & connection across background/switch/rotate (foreground service)",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Colab WebView and TerminalWebView stay persistently mounted behind active route (never detached/reloaded on route switch/minimize/restore), plus SessionService wake lock + WifiLock keeps connection alive across background/switch/rotation."
       },
       {
         "id": "A3",
         "title": "Minimize & restore Colab browser and terminal in-app without reloading",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Added explicit Minimize buttons on both Colab browser and Terminal top bars, plus compact MinimizedSessionBar with one-tap Restore for both without reloading. Verified in PartAFixesCoreTest & PartAFixesUiTest."
       },
       {
         "id": "A4",
         "title": "Terminal touch scrolling locally with history in agy & OpenCode (tmux mouse/alt-screen + local transcript view)",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Enabled tmux mouse mode (set -g mouse on) + /api/v1/term/history (capture-pane), added touch-swipe SGR wheel/arrow fallback for alternate screen + momentum for normal buffer in terminal-app.js, added requestDisallowInterceptTouchEvent on WebView, and added full-height InlineTranscriptHistoryView with local filter + 'Load tmux history' + Jump to bottom button. Verified in backend, JS, core, and UI tests."
       },
       {
         "id": "A5",
         "title": "System permission pop-ups incl. battery optimization exemption copied from Upscaler",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Copied MotionSalt-Upscaler Permissions.kt pattern using POST_NOTIFICATIONS runtime popup and Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS direct system dialog (replacing ACTION_APPLICATION_DETAILS_SETTINGS trip) with ON_RESUME refresh. Verified in PartAFixesUiTest."
       },
       {
         "id": "A6",
         "title": "Notifications: connected, agent finished/waiting for input, disconnected/runtime ended, ongoing session",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Added distinct SessionService channels/IDs and alerts for ongoing session (510), connected (520), agent finished or waiting for input via AgentNotificationDetector + OSC 9/777/bell (530), and disconnected/runtime ended (599). Verified in PartAFixesCoreTest, JS, and PartAFixesUiTest."
       },
       {
         "id": "A7",
         "title": "Show actual model in use: FreeLLMAPI X-Routed-Via for OpenCode, selected model for agy",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Added loopback streaming RoutedViaProxy in freellm.py capturing X-Routed-Via (ignoring cache/idempotency), WS 'model' control event + /api/v1/term/status + /api/v1/freellm/status reporting routed_via and agy_model, and displayed 'Now using: provider/model' for OpenCode and selected model for agy in Terminal UI. Verified in backend, core, and UI tests."
       },
       {
         "id": "A8",
         "title": "Light theme sync for terminal palette & OpenCode theme (live theme changes, readable contrast)",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Probed real OpenCode v2.5.1 binary (spike 49300623195): verified built-in 'opencode' theme, tui.json (theme + theme_mode), and kv.json (theme_mode). Added full 16-color >=4.5:1 WCAG contrast ANSI light/dark palettes + OSC 11/10 query responses in terminal-app.js, COLORFGBG env hint, and live theme sync via /api/v1/term/config + best-effort 'opencode reload'. Verified in backend, JS, and UI tests."
       }
     ],
     "part_b": {
       "status": "not_started",
       "note": "Reserved for a fresh session after Part A release (stop gate)."
-    }
+    },
+    "part_a_release_tag": "app-v1.0.41",
+    "part_a_release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.41"
   }
 }
