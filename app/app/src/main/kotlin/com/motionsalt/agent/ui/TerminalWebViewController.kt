@@ -342,7 +342,7 @@ class TerminalWebViewController(
         }
     }
 
-    fun restartProcess() {
+    fun restartProcess(agent: String? = null) {
         val client = activeClient ?: return
         _state.update {
             it.copy(
@@ -355,7 +355,7 @@ class TerminalWebViewController(
         scope.launch(Dispatchers.IO) {
             runCatching {
                 val s = _state.value
-                client.termStart(s.cols, s.rows, restart = true)
+                client.termStart(s.cols, s.rows, restart = true, agent = agent)
             }.onSuccess {
                 lastSeq = -1L
                 pendingResetOnHello = true

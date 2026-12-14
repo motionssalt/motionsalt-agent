@@ -273,6 +273,8 @@ class AgentSessionManager:
         self.provider_keys: dict[str, str] = {}
         self.freellm = None         # FreeLLMService (localhost-only in Colab), optional
         self.on_provider_keys_updated = None
+        self.selected_agent: str = "agy"
+        self.opencode_bin: Optional[str] = None
 
     def env(self) -> dict[str, str]:
         return agentcfg.scrub_env({**os.environ, **agy_env(str(self.home_dir))})

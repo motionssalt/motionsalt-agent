@@ -288,7 +288,7 @@
   "opencode_round": {
     "status": "in_progress",
     "started_at": "2026-12-14T11:20:30Z",
-    "current_item": "B4",
+    "current_item": "B5",
     "queue": [
       {
         "id": "A1",
@@ -353,8 +353,8 @@
       {
         "id": "B4",
         "title": "OpenCode (pinned official release) in Colab pointed at FreeLLMAPI with permission=allow, agent switcher (Antigravity/OpenCode), session persistence, CI edit+cmd test",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "opencode.py pins anomalyco/opencode v2.5.1, wires opencode.json with permission=allow + tool_call=true pointing at local FreeLLMAPI /v1 with FREELLM_UNIFIED_KEY only (PAT/provider keys scrubbed), adds Home + Terminal More switcher (Antigravity vs OpenCode), persists OpenCode sessions in conv archive via snap.py, and test_part_b_opencode.py proves real opencode v2.5.1 edits a file + runs shell without prompting."
       },
       {
         "id": "B5",
@@ -395,6 +395,11 @@
         "t": "2026-12-14T12:28:00Z",
         "decision": "Run FreeLLMAPI v0.16.72 in NODE_ENV=production with an ephemeral/0600 ENCRYPTION_KEY under state_dir outside workdir, passing config only via FREEAPI_CONFIG_JSON.",
         "reason": "FreeLLMAPI runs SQLite migrations automatically only outside NODE_ENV=development and supports in-memory FREEAPI_CONFIG_JSON env injection, avoiding writing plaintext provider keys anywhere on disk."
+      },
+      {
+        "t": "2026-12-14T12:35:00Z",
+        "decision": "Configure opencode.json outside workdir (OPENCODE_CONFIG=~/.config/opencode/opencode.json) with tool_call=true on model freellm/auto, and include ~/.local/{share,state}/opencode in terminal_conversation_files.",
+        "reason": "OpenCode v2.5.1 requires tool_call=true on custom OpenAI-compatible models to emit edit/write/shell tool calls, uses tool name 'shell' (not 'bash'), and stores opencode.db under ~/.local/share/opencode; keeping opencode.json out of workdir prevents workspace clutter and config leaks."
       }
     ],
     "known_issues": []

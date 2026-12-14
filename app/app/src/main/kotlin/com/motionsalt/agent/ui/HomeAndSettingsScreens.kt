@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -46,10 +48,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.motionsalt.agent.BuildConfig
+import com.motionsalt.agent.data.AgentEngine
 import com.motionsalt.agent.data.LocalCacheStore
 import com.motionsalt.agent.data.ThemeChoice
 import com.motionsalt.colabhost.ColabAccount
@@ -204,6 +208,38 @@ fun HomeScreen(
 
             if (SessionNavigation.showReturnToTerminal(ui.liveSession)) {
                 ReturnToTerminalButton(onClick = { vm.returnToTerminal() })
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Terminal agent", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AgentEngine.entries.forEach { engine ->
+                            if (ui.selectedAgent == engine.id) {
+                                Button(onClick = { vm.setSelectedAgent(engine.id) }) {
+                                    Text(engine.label)
+                                }
+                            } else {
+                                OutlinedButton(onClick = { vm.setSelectedAgent(engine.id) }) {
+                                    Text(engine.label)
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        if (ui.selectedAgent == AgentEngine.OpenCode.id) {
+                            "OpenCode runs in Colab via local FreeLLMAPI using your API keys in Settings."
+                        } else {
+                            "Antigravity CLI runs in Colab using your signed-in Google account."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             Row(
@@ -396,14 +432,17 @@ fun SettingsScreenContent(
             )
         },
     ) { innerPadding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = 16.dp)
+                .testTag("settings_list"),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            item { Spacer(Modifier.height(4.dp)) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Private Data Repository & GitHub PAT", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Create a fine-grained GitHub Personal Access Token restricted ONLY to your private data repository (${ui.dataRepo}) with Contents: Read and write. It is encrypted with Android Keystore on this device and sent only to your active Colab session over the encrypted tunnel.",
@@ -516,7 +555,10 @@ fun SettingsScreenContent(
                 }
             }
 
-            ApiProviders.ALL.forEach { spec ->
+                }
+            }
+
+            items(ApiProviders.ALL, key = { it.id }) { spec ->
                 val masked = ui.apiKeyMasks[spec.id]
                 val isSaved = !masked.isNullOrBlank()
                 val testRes = ui.apiKeyTestMessages[spec.id]
@@ -562,16 +604,20 @@ fun SettingsScreenContent(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = {
-                                keyDraft = ""
-                                editingProvider = spec
-                            }) {
+                            OutlinedButton(
+                                onClick = {
+                                    keyDraft = ""
+                                    editingProvider = spec
+                                },
+                                modifier = Modifier.testTag("provider_btn_${spec.id}"),
+                            ) {
                                 Text(if (isSaved) "Edit" else "Add key")
                             }
                             if (isSaved) {
                                 OutlinedButton(
                                     onClick = { onTestProviderKey(spec.id) },
                                     enabled = !isTesting,
+                                    modifier = Modifier.testTag("provider_test_${spec.id}"),
                                 ) {
                                     if (isTesting) {
                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -588,7 +634,9 @@ fun SettingsScreenContent(
                 }
             }
 
-            HorizontalDivider()
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    HorizontalDivider()
 
             Text("Appearance", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -674,7 +722,9 @@ fun SettingsScreenContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
         }
     }
 

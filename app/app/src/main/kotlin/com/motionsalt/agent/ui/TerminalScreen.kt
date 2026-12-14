@@ -78,6 +78,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.motionsalt.agent.data.AgentEngine
 import com.motionsalt.agent.data.LocalCacheStore
 import com.motionsalt.agent.data.ThemeChoice
 import com.motionsalt.agent.data.TransferDirection
@@ -125,7 +126,8 @@ fun TerminalScreen(
         onReconnect = {
             if (ui.liveSession) vm.terminal.reconnectNow() else vm.reconnectLastOrColab()
         },
-        onRestartProcess = { vm.terminal.restartProcess() },
+        onRestartProcess = { vm.terminal.restartProcess(agent = ui.selectedAgent) },
+        onSwitchAgent = { vm.setSelectedAgent(it, restartIfLive = true) },
         onSaveStateNow = { vm.saveTerminalStateNow() },
         onOpenSettings = { vm.navigate(AppRoute.Settings) },
         onDismissError = { vm.dismissError() },
@@ -231,6 +233,7 @@ fun TerminalScreenContent(
     onDisconnect: () -> Unit,
     onReconnect: () -> Unit,
     onRestartProcess: () -> Unit,
+    onSwitchAgent: (String) -> Unit = {},
     onSaveStateNow: () -> Unit,
     onOpenSettings: () -> Unit,
     onDismissError: () -> Unit,
@@ -281,14 +284,15 @@ fun TerminalScreenContent(
                             val sub = when {
                                 term.errorMessage != null -> term.errorMessage
                                 ui.phase == ConnectionPhase.ConnectingBackend || ui.phase == ConnectionPhase.RestoringAuth -> ui.statusText
-                                term.exitedCode != null -> "agy exited (${term.exitedCode}) - tap Restart"
+                                term.exitedCode != null -> "${if (ui.selectedAgent == AgentEngine.OpenCode.id) "OpenCode" else "agy"} exited (${term.exitedCode}) - tap Restart"
                                 term.connectionState == TerminalConnectionState.Reconnecting -> "Reconnecting automatically..."
                                 term.connecting -> "Connecting terminal..."
                                 term.connected -> buildString {
-                                    append("Connected")
+                                    append(if (ui.selectedAgent == AgentEngine.OpenCode.id) "OpenCode" else "agy")
+                                    append(" · Connected")
                                     if (term.latencyMs != null) append(" · ${term.latencyMs} ms")
-                                    if (ui.agyVersion.isNotBlank() && ui.agyVersion != "unknown") {
-                                        append(" · agy ${ui.agyVersion}")
+                                    if (ui.selectedAgent != AgentEngine.OpenCode.id && ui.agyVersion.isNotBlank() && ui.agyVersion != "unknown") {
+                                        append(" · ${ui.agyVersion}")
                                     }
                                     if (term.tmux) append(" · tmux")
                                 }
@@ -363,8 +367,22 @@ fun TerminalScreenContent(
                                         text = { Text("Save state now") },
                                         onClick = { showMenu = false; onSaveStateNow() },
                                     )
+                                    val nextEngine = if (ui.selectedAgent == AgentEngine.OpenCode.id) {
+                                        AgentEngine.Antigravity
+                                    } else {
+                                        AgentEngine.OpenCode
+                                    }
                                     DropdownMenuItem(
-                                        text = { Text("Restart agy") },
+                                        text = { Text("Switch to ${nextEngine.label}") },
+                                        onClick = { showMenu = false; onSwitchAgent(nextEngine.id) },
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                if (ui.selectedAgent == AgentEngine.OpenCode.id) "Restart OpenCode"
+                                                else "Restart agy"
+                                            )
+                                        },
                                         onClick = { showMenu = false; onRestartProcess() },
                                     )
                                 }

@@ -11,6 +11,7 @@ import com.motionsalt.agent.SessionService
 import com.motionsalt.agent.colab.ColabHostManager
 import com.motionsalt.agent.colab.ColabHostState
 import com.motionsalt.agent.data.AgentApiClient
+import com.motionsalt.agent.data.AgentEngine
 import com.motionsalt.agent.data.ApiException
 import com.motionsalt.agent.data.GitHubDataRepoClient
 import com.motionsalt.agent.data.LocalCacheStore
@@ -117,6 +118,7 @@ data class AgentUiState(
     val chatsUpdatedAtMs: Long = 0L,
     val modelsUpdatedAtMs: Long = 0L,
     val runWithoutAsking: Boolean = true,
+    val selectedAgent: String = AgentEngine.Antigravity.id,
     val apiKeyMasks: Map<String, String> = emptyMap(),
     val apiKeyTestingId: String? = null,
     val apiKeyTestMessages: Map<String, Pair<Boolean, String>> = emptyMap(),
@@ -144,6 +146,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             selectedModelId = prefs.selectedModelId.orEmpty(),
             pendingDraft = prefs.chatDraft,
             runWithoutAsking = prefs.runWithoutAsking,
+            selectedAgent = prefs.selectedAgent,
             apiKeyMasks = msaApp.apiKeysStorage.activeKeys().mapValues { ApiProviders.maskKey(it.value) },
         ),
     )
@@ -319,6 +322,22 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         val client = api ?: return
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { client.updateTerminalConfig(runWithoutAsking = enabled) }
+        }
+    }
+
+    fun setSelectedAgent(agentId: String, restartIfLive: Boolean = true) {
+        val clean = if (agentId == AgentEngine.OpenCode.id) AgentEngine.OpenCode.id else AgentEngine.Antigravity.id
+        val changed = clean != _ui.value.selectedAgent
+        prefs.selectedAgent = clean
+        _ui.update { it.copy(selectedAgent = clean) }
+        val client = api ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { client.updateTerminalConfig(agent = clean) }
+            if (restartIfLive && changed) {
+                withContext(Dispatchers.Main) {
+                    terminal.restartProcess(agent = clean)
+                }
+            }
         }
     }
 
@@ -563,7 +582,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 val agyVer = h.optString("agy_version", "unknown")
                 transferManager.setClient(client)
                 _ui.update { it.copy(phase = ConnectionPhase.RestoringAuth, statusText = "Restoring account login & workspace...") }
-                val termSess = client.openTerminalSession(pat, acctId, _ui.value.dataRepo, runWithoutAsking = _ui.value.runWithoutAsking)
+                val termSess = client.openTerminalSession(pat, acctId, _ui.value.dataRepo, runWithoutAsking = _ui.value.runWithoutAsking, agent = _ui.value.selectedAgent)
                 note("term/session ok: creds=${termSess.hasCredentials} restored=${termSess.restored}")
                 api = client
                 val localKeys = apiKeysStorage.activeKeys()

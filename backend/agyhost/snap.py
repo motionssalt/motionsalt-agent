@@ -183,20 +183,27 @@ def terminal_credential_files(home):
 
 
 def terminal_conversation_files(home):
-    """Conversation data: everything under ~/.gemini that is not a credential, a log, a cache or bundled code."""
-    root = Path(home) / ".gemini"
+    """Conversation data: ~/.gemini plus OpenCode session/state dirs (excluding credentials, logs, caches)."""
+    h = Path(home)
+    roots = [
+        h / ".gemini",
+        h / ".local" / "share" / "opencode",
+        h / ".local" / "state" / "opencode",
+        h / ".config" / "opencode",
+    ]
     creds = set(terminal_credential_files(home))
     res = []
-    if not root.exists():
-        return res
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in STATE_SKIP_DIRS]
-        for fn in filenames:
-            p = Path(dirpath) / fn
-            if p in creds or p.is_symlink() or not p.is_file() or fn.endswith((".log", ".lock", ".sock")):
-                continue
-            if p.stat().st_size <= CONV_MAX_FILE:
-                res.append(p)
+    for root in roots:
+        if not root.exists():
+            continue
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if d not in STATE_SKIP_DIRS]
+            for fn in filenames:
+                p = Path(dirpath) / fn
+                if p in creds or p.is_symlink() or not p.is_file() or fn.endswith((".log", ".lock", ".sock")):
+                    continue
+                if p.stat().st_size <= CONV_MAX_FILE:
+                    res.append(p)
     return sorted(res)
 
 

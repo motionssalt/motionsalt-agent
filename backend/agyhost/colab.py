@@ -73,19 +73,30 @@ def _format_diagnostics(redact, headline: str, exc: Exception, attempts=(), prob
 
 
 def _default_terminal(manager, agy_bin, work_dir):
-    from . import agentcfg
+    from . import agentcfg, opencode
     cache = {}
+    launch_state = {"env": None}
 
     def argv():
         run_free = getattr(getattr(manager, "term_state", None), "run_without_asking", True)
+        if getattr(manager, "selected_agent", "agy") == "opencode":
+            oc_argv, oc_env = opencode.prepare_launch(manager, run_without_asking=run_free)
+            launch_state["env"] = oc_env
+            return oc_argv
+        launch_state["env"] = None
         agentcfg.merge_agy_settings(manager.home_dir, run_free)        # persistent auto-run, merged
         if "help" not in cache:
             cache["help"] = agentcfg.probe_agy_help(agy_bin, {**os.environ, **manager.env()})
         return agentcfg.agy_argv(agy_bin, run_free, cache["help"])
 
+    def env():
+        if getattr(manager, "selected_agent", "agy") == "opencode" and launch_state["env"] is not None:
+            return agy_terminal_env(launch_state["env"], extra_allow=("FREELLM_UNIFIED_KEY",))
+        return agy_terminal_env(manager.env())
+
     return TerminalManager(
         argv,
-        lambda: agy_terminal_env(manager.env()),
+        env,
         default_workdir(manager.workspaces_root),
         state_dir=os.path.join(work_dir, "term"),
     )

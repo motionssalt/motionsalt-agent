@@ -6,6 +6,11 @@ import com.motionsalt.core.DEFAULT_DATA_REPO
 
 enum class ThemeChoice(val label: String) { Dark("Dark"), Light("Light"), System("System") }
 
+enum class AgentEngine(val id: String, val label: String) {
+    Antigravity("agy", "Antigravity"),
+    OpenCode("opencode", "OpenCode"),
+}
+
 class AppPrefs(ctx: Context) {
     private val sp: SharedPreferences = ctx.applicationContext.getSharedPreferences("msa_private", Context.MODE_PRIVATE)
 
@@ -55,4 +60,10 @@ class AppPrefs(ctx: Context) {
     var runWithoutAsking: Boolean
         get() = sp.getBoolean("run_without_asking", true)
         set(v) { sp.edit().putBoolean("run_without_asking", v).apply() }
+
+    var selectedAgent: String
+        get() = sp.getString("selected_agent", AgentEngine.Antigravity.id)
+            ?.takeIf { it == AgentEngine.Antigravity.id || it == AgentEngine.OpenCode.id }
+            ?: AgentEngine.Antigravity.id
+        set(v) { sp.edit().putString("selected_agent", v).apply() }
 }

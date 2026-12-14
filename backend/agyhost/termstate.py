@@ -150,7 +150,7 @@ class TerminalPersistence:
 
 async def open_terminal_session(manager, pat: str, account_id: str, data_repo: str, workdir: str,
                                 log=lambda m, lvl="INFO": None, interval: float = 45.0,
-                                run_without_asking: bool = True) -> dict[str, Any]:
+                                run_without_asking: bool = True, agent: str = "agy") -> dict[str, Any]:
     """Validate the data repo (private only), restore this account's state and start periodic saving."""
     if not pat or not pat.strip():
         raise ValueError("GitHub PAT is required.")
@@ -166,6 +166,8 @@ async def open_terminal_session(manager, pat: str, account_id: str, data_repo: s
         await old.stop(final_save=False)
     st = TerminalPersistence(ds, manager.home_dir, workdir, log=log, interval=interval,
                              run_without_asking=run_without_asking)
+    from . import opencode
+    manager.selected_agent = opencode.normalize_agent(agent)
     manager.pat, manager.account_id, manager.data_repo = pat.strip(), account_id.strip(), data_repo.strip()
     manager.release_store, manager.data_store = rs, ds
     manager.term_state = st
@@ -185,4 +187,4 @@ async def open_terminal_session(manager, pat: str, account_id: str, data_repo: s
     except Exception as exc:  # noqa: BLE001
         log(f"team.keys load skipped: {type(exc).__name__}", "INFO")
     st.start()
-    return {"ok": True, "restored": restored, **st.status()}
+    return {"ok": True, "agent": getattr(manager, "selected_agent", "agy"), "restored": restored, **st.status()}

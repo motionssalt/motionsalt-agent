@@ -27,6 +27,7 @@ class SessionInitReq(BaseModel):
 
 class TermConfigReq(BaseModel):
     run_without_asking: Optional[bool] = None
+    agent: Optional[str] = None
 
 
 class ProviderTestReq(BaseModel):
@@ -77,6 +78,7 @@ class TermStartReq(BaseModel):
     cols: int = 80
     rows: int = 24
     restart: bool = False
+    agent: Optional[str] = None
 
 
 def create_app(manager: AgentSessionManager, session_token: str, session_id: str = "local",
@@ -283,11 +285,17 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
 
     @app.get("/api/v1/term/status")
     async def term_status():
-        return _need_term().status()
+        return {"agent": getattr(manager, "selected_agent", "agy"), **_need_term().status()}
 
     @app.post("/api/v1/term/start")
     async def term_start(req: TermStartReq):
+        from . import opencode
         tm = _need_term()
+        if req.agent is not None:
+            try:
+                manager.selected_agent = opencode.normalize_agent(req.agent)
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e))
         try:
             if req.restart:
                 await tm.restart(req.cols, req.rows)
@@ -296,7 +304,7 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
         except Exception as e:  # noqa: BLE001
             log.note(f"term/start failed: {type(e).__name__}: {e}", "ERROR")
             raise HTTPException(status_code=424, detail=log.redact(f"Could not start the terminal: {e}"))
-        return {"ok": True, **tm.status()}
+        return {"ok": True, "agent": getattr(manager, "selected_agent", "agy"), **tm.status()}
 
     @app.post("/api/v1/term/stop")
     async def term_stop():
@@ -310,7 +318,7 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
         log.add_secret(req.github_pat.strip())
         try:
             return await open_terminal_session(manager, req.github_pat, req.account_id, req.data_repo, tm.cwd,
-                                               log=log.note, run_without_asking=req.run_without_asking)
+                                               log=log.note, run_without_asking=req.run_without_asking, agent=req.agent)
         except PublicRepoRefused as e:
             raise HTTPException(status_code=400, detail=str(e))
         except GitHubError as e:
@@ -323,7 +331,12 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
     @app.post("/api/v1/term/config")
     async def term_config(req: TermConfigReq):
         _need_term()
-        from . import agentcfg
+        from . import agentcfg, opencode
+        if req.agent is not None:
+            try:
+                manager.selected_agent = opencode.normalize_agent(req.agent)
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e))
         st = getattr(manager, "term_state", None)
         run_free = bool(req.run_without_asking) if req.run_without_asking is not None else (
             st.run_without_asking if st else True
@@ -332,7 +345,12 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
             merged = await st.set_run_without_asking(run_free)
         else:
             merged = await asyncio.to_thread(agentcfg.merge_agy_settings, manager.home_dir, run_free)
-        return {"ok": True, "run_without_asking": run_free, "toolPermission": merged.get("toolPermission")}
+        return {
+            "ok": True,
+            "agent": getattr(manager, "selected_agent", "agy"),
+            "run_without_asking": run_free,
+            "toolPermission": merged.get("toolPermission"),
+        }
 
     @app.post("/api/v1/providers/test")
     async def providers_test(req: ProviderTestReq):

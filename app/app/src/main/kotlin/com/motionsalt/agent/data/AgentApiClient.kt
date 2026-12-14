@@ -48,6 +48,7 @@ data class TerminalSessionResult(
     val lastError: String,
     val hasCredentials: Boolean,
     val workdir: String,
+    val agent: String = "agy",
 )
 
 data class TerminalFileItem(
@@ -306,12 +307,14 @@ class AgentApiClient(
         accountId: String,
         dataRepo: String,
         runWithoutAsking: Boolean = true,
+        agent: String = "agy",
     ): TerminalSessionResult {
         val body = JSONObject()
             .put("github_pat", pat)
             .put("account_id", accountId)
             .put("data_repo", dataRepo)
             .put("run_without_asking", runWithoutAsking)
+            .put("agent", agent)
             .toString()
             .toRequestBody(jsonMedia)
         val res = execJson(reqBuilder("/api/v1/term/session").post(body).build())
@@ -338,9 +341,10 @@ class AgentApiClient(
         return execJson(reqBuilder("/api/v1/term/keys").post(body).build())
     }
 
-    fun updateTerminalConfig(runWithoutAsking: Boolean? = null): JSONObject {
+    fun updateTerminalConfig(runWithoutAsking: Boolean? = null, agent: String? = null): JSONObject {
         val obj = JSONObject()
         if (runWithoutAsking != null) obj.put("run_without_asking", runWithoutAsking)
+        if (agent != null) obj.put("agent", agent)
         return execJson(reqBuilder("/api/v1/term/config").post(obj.toString().toRequestBody(jsonMedia)).build())
     }
 
@@ -354,12 +358,13 @@ class AgentApiClient(
         return saved.keys().asSequence().associateWith { saved.optString(it) }
     }
 
-    fun termStart(cols: Int, rows: Int, restart: Boolean = false): JSONObject {
-        val body = JSONObject()
+    fun termStart(cols: Int, rows: Int, restart: Boolean = false, agent: String? = null): JSONObject {
+        val bodyObj = JSONObject()
             .put("cols", cols)
             .put("rows", rows)
             .put("restart", restart)
-            .toString()
+        if (agent != null) bodyObj.put("agent", agent)
+        val body = bodyObj.toString()
             .toRequestBody(jsonMedia)
         return execJson(reqBuilder("/api/v1/term/start").post(body).build())
     }
@@ -547,6 +552,7 @@ class AgentApiClient(
             lastError = res.optString("last_error"),
             hasCredentials = res.optBoolean("has_credentials", false),
             workdir = res.optString("workdir"),
+            agent = res.optString("agent", "agy").ifBlank { "agy" },
         )
     }
 

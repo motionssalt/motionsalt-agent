@@ -4,10 +4,12 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.motionsalt.agent.data.ApiKeysKeystoreStorage
@@ -200,15 +202,20 @@ class PartBApiKeysTest {
             }
         }
 
-        rule.onNodeWithText("Team sharing notice: Everyone with access to team/shared-data can use these keys.")
-            .performScrollTo()
-            .assertIsDisplayed()
-        rule.onNodeWithText("Google AI Studio").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Saved: gsk_...1234").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Test").performScrollTo().performClick()
+        val notice = "Team sharing notice: Everyone with access to team/shared-data can use these keys."
+        rule.onNodeWithTag("settings_list").performScrollToNode(hasText(notice))
+        rule.onNodeWithText(notice).assertIsDisplayed()
+
+        rule.onNodeWithTag("settings_list").performScrollToNode(hasText("Google AI Studio"))
+        rule.onNodeWithText("Google AI Studio").assertIsDisplayed()
+
+        rule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("provider_test_groq"))
+        rule.onNodeWithText("Saved: gsk_...1234").assertIsDisplayed()
+        rule.onNodeWithTag("provider_test_groq").performClick()
         assertEquals("groq", testedId)
 
-        rule.onAllNodesWithText("Add key")[0].performScrollTo().performClick()
+        rule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("provider_btn_google"))
+        rule.onNodeWithTag("provider_btn_google").performClick()
         rule.onNodeWithText("AIza...").performTextInput("AIzaUnitDialogKey123")
         rule.onNodeWithText("Save").performClick()
         assertEquals("google" to "AIzaUnitDialogKey123", saved)

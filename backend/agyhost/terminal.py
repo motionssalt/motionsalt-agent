@@ -412,13 +412,12 @@ class TerminalManager:
             self.session = None
 
 
-def agy_terminal_env(base: dict[str, str]) -> dict[str, str]:
-    """Environment for the interactive agy: the agy file-token variables, but NOT the chat-mode ones
-    (NO_COLOR / CI would turn the full-screen interface into plain text)."""
+def agy_terminal_env(base: dict[str, str], extra_allow: tuple[str, ...] = ()) -> dict[str, str]:
+    """Environment for the interactive terminal agent (scrubs PAT & real provider keys)."""
     from .agentcfg import scrub_env
     env = {k: v for k, v in os.environ.items() if k not in ("NO_COLOR", "CI")}
     env.update({k: v for k, v in base.items() if k not in ("NO_COLOR", "CI")})
-    env = scrub_env(env)      # the agent never sees the GitHub PAT or provider keys (B5)
+    env = scrub_env(env, extra_allow=extra_allow)      # the agent never sees the GitHub PAT or provider keys (B5)
     env.update({"TERM": "xterm-256color", "COLORTERM": "truecolor", "LANG": env.get("LANG") or "C.UTF-8"})
     return env
 

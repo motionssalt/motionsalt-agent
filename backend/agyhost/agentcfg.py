@@ -118,13 +118,13 @@ def backup_workspace(workdir: str | Path, backup_root: str | Path, keep: int = 5
 
 
 # ---- B4: OpenCode ----------------------------------------------------------------------------------
-def opencode_config(base_url: str, model: str = "auto") -> dict:
+def opencode_config(base_url: str, model: str = "auto", run_without_asking: bool = True) -> dict:
     """opencode.json pointing OpenCode at the local FreeLLMAPI endpoint, no permission prompts.
     The unified key is NOT written here: it reaches OpenCode through the FREELLM_UNIFIED_KEY variable
     of that one process ({env:...} substitution), never a file in the workspace."""
     return {
         "$schema": "https://opencode.ai/config.json",
-        "permission": "allow",
+        "permission": "allow" if run_without_asking else "ask",
         "autoupdate": False,
         "share": "disabled",
         "provider": {
@@ -132,18 +132,19 @@ def opencode_config(base_url: str, model: str = "auto") -> dict:
                 "npm": "@ai-sdk/openai-compatible",
                 "name": "FreeLLMAPI (local)",
                 "options": {"baseURL": base_url, "apiKey": "{env:FREELLM_UNIFIED_KEY}"},
-                "models": {model: {"name": model}},
+                "models": {model: {"name": model, "tool_call": True}},
             }
         },
         "model": f"freellm/{model}",
     }
 
 
-def write_opencode_config(config_dir: str | Path, base_url: str, model: str = "auto") -> Path:
+def write_opencode_config(config_dir: str | Path, base_url: str, model: str = "auto",
+                          run_without_asking: bool = True) -> Path:
     d = Path(config_dir)
     d.mkdir(parents=True, exist_ok=True)
     p = d / "opencode.json"
-    _atomic_write(p, opencode_config(base_url, model))
+    _atomic_write(p, opencode_config(base_url, model, run_without_asking=run_without_asking))
     return p
 
 

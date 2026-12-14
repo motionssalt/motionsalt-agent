@@ -73,6 +73,7 @@ dependencies {
 
 android.testOptions.unitTests.isIncludeAndroidResources = true
 android.testOptions.unitTests.all {
+    it.maxHeapSize = "2048m"
     it.timeout.set(Duration.ofMinutes(5))
     it.testLogging {
         events("started", "passed", "failed", "skipped")

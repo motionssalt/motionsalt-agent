@@ -281,3 +281,10 @@ Intent: implement Part A (A2-A7) systematically, keeping all WebView/scrollback 
   - `FREEAPI_CONFIG_JSON` avoids writing plaintext provider keys to disk.
   - Setting `settings['keyless_defaults'] = 'skip'` and pruning `api_keys` outside `providers.ALLOWED_IDS` guarantees no keyless or login-borrowing providers run.
   - Added `freellm.py`, wired into `colab.py`, `termstate.py`, `server.py`, and `test_part_b_freellm.py` (with Node 22 in `backend-tests.yml`). Fixed `PartBApiKeysTest.kt` `Add key` selector (`onAllNodesWithText(...)[0]`).
+
+## 2026-12-14T12:35:00Z B4 OpenCode v2.5.1 integration
+- Probed real `opencode v2.5.1` (`opencode debug paths` and live OpenAI SSE loop):
+  - Data/sessions live in `~/.local/share/opencode` (`opencode.db`) and `~/.local/state/opencode`; caches in `~/.cache/opencode`.
+  - Custom `@ai-sdk/openai-compatible` model entries require `"tool_call": true` for OpenCode to advertise `edit`, `write`, `shell`, etc.
+  - Shell tool name in `v2.5.1` is `"shell"` (`{"command": ...}`) and edit tool is `"edit"` (`{"path", "oldString", "newString"}`).
+  - Added `backend/agyhost/opencode.py`, updated `snap.py`, `agentcfg.py`, `terminal.py`, `runner.py`, `termstate.py`, `server.py`, `colab.py`, and Android UI (`AppPrefs`, `AgentApiClient`, `AgentViewModel`, `TerminalWebViewController`, `HomeAndSettingsScreens`, `TerminalScreen`) with an agent switcher (`Antigravity` vs `OpenCode`) and `test_part_b_opencode.py` + `PartBAgentSwitcherTest.kt`.
