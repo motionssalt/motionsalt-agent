@@ -1,0 +1,22 @@
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/uvicorn/protocols/websockets/websockets_impl.py:41: UvicornDeprecationWarning: The `websockets` implementation is deprecated, and `--ws websockets` will point at the `websockets-sansio` implementation in a future release. Use `--ws websockets-sansio` or `--ws auto` to switch now.
+  warnings.warn(
+Opening tunnel with Cloudflare (HTTP/2) (attempt 1/8)...
+Cloudflare (HTTP/2) failed (rate_limited): quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed
+Skipping Cloudflare (QUIC): Cloudflare already refused the request this round.
+Opening tunnel with Pinggy (attempt 2/8)...
+Tunnel ready via Pinggy.
+KEEPALIVE=120 provider=pinggy
+--- after idle 0s
+[  0.5s] health -> 200 1.1 ok=True body='{"ok":true,"session_id":"soak","uptime_s":14.4,"agy_version":"agy 1.5.30-soak","restarts":0,"last_error":""}'
+--- after idle 3s
+[  0.7s] health -> 200 1.1 ok=True body='{"ok":true,"session_id":"soak","uptime_s":18.1,"agy_version":"agy 1.5.30-soak","restarts":0,"last_error":""}'
+--- after idle 8s
+[  0.5s] health -> 200 1.1 ok=True body='{"ok":true,"session_id":"soak","uptime_s":26.6,"agy_version":"agy 1.5.30-soak","restarts":0,"last_error":""}'
+--- after idle 20s
+[  0.7s] health -> 200 1.1 ok=True body='{"ok":true,"session_id":"soak","uptime_s":47.3,"agy_version":"agy 1.5.30-soak","restarts":0,"last_error":""}'
+--- after idle 40s
+[  0.7s] health -> 200 1.1 ok=True body='{"ok":true,"session_id":"soak","uptime_s":88.0,"agy_version":"agy 1.5.30-soak","restarts":0,"last_error":""}'
+--- after idle 100s
+[  0.7s] health -> 200 1.1 ok=True body='{"ok":true,"session_id":"soak","uptime_s":188.8,"agy_version":"agy 1.5.30-soak","restarts":0,"last_error":""}'
+RESULT keepalive=120 failures=0
+EXIT 0
