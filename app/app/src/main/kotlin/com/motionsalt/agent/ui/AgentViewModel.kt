@@ -19,6 +19,12 @@ import com.motionsalt.core.AgentEvent
 import com.motionsalt.core.ChatSummary
 import com.motionsalt.core.ConnectionPhase
 import com.motionsalt.core.DEFAULT_DATA_REPO
+import com.motionsalt.core.ColabLaunch
+import com.motionsalt.core.ErrorMessages
+import com.motionsalt.core.OpenChatsAction
+import com.motionsalt.core.SendAction
+import com.motionsalt.core.SessionNavigation
+import com.motionsalt.agent.BuildConfig
 import com.motionsalt.core.ModelInfo
 import com.motionsalt.core.ProjectFileEntry
 import com.motionsalt.core.Protocol
@@ -80,6 +86,11 @@ data class AgentUiState(
     val workspaceFiles: List<ProjectFileEntry> = emptyList(),
     val showFilesSheet: Boolean = false,
     val statusBanner: String? = null,
+    val liveSession: Boolean = false,
+    val liveAccountId: String? = null,
+    val offline: Boolean = false,
+    val connectOffer: Boolean = false,
+    val pendingDraft: String = "",
 )
 
 class AgentViewModel(app: Application) : AndroidViewModel(app) {
@@ -104,7 +115,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         app = app,
         onPairingCode = { code -> connectWithCode(code) },
         onDisconnectAlert = { reason, _ ->
-            _ui.update { it.copy(errorText = "Colab disconnected: $reason", phase = ConnectionPhase.Disconnected) }
+            api = null
+            _ui.update { it.copy(errorText = "Colab disconnected: $reason", phase = ConnectionPhase.Disconnected, liveSession = false, liveAccountId = null) }
         },
     )
 
@@ -112,6 +124,44 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private var webSocket: WebSocket? = null
     private var wsReconnectJob: Job? = null
     private var activeAccountId: String? = prefs.selectedAccountId
+    private val diagNotes = ArrayDeque<String>()
+
+    private fun note(msg: String) {
+        synchronized(diagNotes) {
+            diagNotes.addLast("${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())} $msg")
+            while (diagNotes.size > 120) diagNotes.removeFirst()
+        }
+    }
+
+    private fun friendly(exc: Throwable): String =
+        Redaction.redact(if (exc is ApiException) exc.message.orEmpty() else ErrorMessages.fromNetwork(exc.message))
+
+    /** Builds a redacted report (app state, recent app events, backend log if reachable) for the Copy log button. */
+    fun collectDiagnostics(onReady: (String) -> Unit) {
+        val client = api
+        val snapshot = _ui.value
+        viewModelScope.launch(Dispatchers.IO) {
+            val backend = if (client != null) {
+                runCatching { client.backendLog() }.getOrElse { "(backend log unavailable: ${friendly(it)})" }
+            } else {
+                "(not connected to a backend)"
+            }
+            val notes = synchronized(diagNotes) { diagNotes.joinToString("\n") }
+            val text = buildString {
+                appendLine("MOTIONSALT Agent diagnostics")
+                appendLine("app ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                appendLine("phase=${snapshot.phase} live=${snapshot.liveSession} offline=${snapshot.offline} route=${snapshot.route}")
+                appendLine("status=${snapshot.statusText}")
+                appendLine("error=${snapshot.errorText.orEmpty()}")
+                appendLine("--- app events ---")
+                appendLine(notes)
+                appendLine("--- backend log ---")
+                appendLine(backend)
+            }
+            val clean = Redaction.redact(text)
+            withContext(Dispatchers.Main) { onReady(clean) }
+        }
+    }
 
     init {
         viewModelScope.launch {
@@ -211,6 +261,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(errorText = "Please save your GitHub PAT in Settings before connecting.", route = AppRoute.Settings) }
             return
         }
+        if (SessionNavigation.colabLaunch(api != null, colabHost.state.value.isSessionActive) == ColabLaunch.ReturnToLiveSession && api != null) {
+            note("openAccountColab ignored: a live session exists")
+            _ui.update { it.copy(route = AppRoute.Chat, statusBanner = "A session is already running, so you were taken back to it. Stop it first to start a new one.") }
+            return
+        }
         activeAccountId = account.id
         prefs.selectedAccountId = account.id
         _ui.update {
@@ -278,33 +333,40 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val client = AgentApiClient(pairing)
+                note("connecting to backend")
                 client.health()
                 _ui.update { it.copy(phase = ConnectionPhase.RestoringAuth, statusText = "Restoring account login...") }
                 val init = client.initSession(pat, acctId, _ui.value.dataRepo)
+                note("session init ok: signedIn=${init.signedIn} restored=${init.restoredAuth} agy=${init.agyVersion}")
                 api = client
+                _ui.update { it.copy(liveSession = true, liveAccountId = acctId, offline = false) }
                 openWebSocket(client)
 
                 if (!init.signedIn) {
-                    val loginUrl = client.startLogin()
+                    val started = runCatching { client.startLogin() }
                     _ui.update {
                         it.copy(
                             phase = ConnectionPhase.NeedsAntigravitySignIn,
                             statusText = "Antigravity sign-in required",
                             agyVersion = init.agyVersion,
-                            loginUrl = loginUrl,
-                            loginError = null,
+                            loginUrl = started.getOrNull(),
+                            loginError = started.exceptionOrNull()?.let { e -> friendly(e) + " Tap \"New link\" to try again." },
                         )
                     }
                 } else {
                     finishConnectedSetup(client, init.models, init.agyVersion, init.restoredAuth)
                 }
             }.onFailure { exc ->
-                val msg = Redaction.redact(exc.message ?: "Could not connect to backend")
+                val msg = friendly(exc)
+                note("connect failed: $msg")
+                api = null
                 _ui.update {
                     it.copy(
                         phase = ConnectionPhase.Error,
                         errorText = msg,
                         statusText = "Connection failed",
+                        liveSession = false,
+                        liveAccountId = null,
                     )
                 }
             }
@@ -334,6 +396,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 loginUrl = null,
                 loginSubmitting = false,
                 loginError = null,
+                offline = false,
+                connectOffer = false,
             )
         }
 
@@ -345,6 +409,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             openChatInternal(client, chats.first().id)
         }
+        val draft = _ui.value.pendingDraft
+        if (draft.isNotBlank()) {
+            _ui.update { it.copy(pendingDraft = "") }
+            sendMessage(draft)
+        }
     }
 
     fun refreshLoginUrl() {
@@ -353,7 +422,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { client.startLogin() }
                 .onSuccess { url -> _ui.update { it.copy(loginUrl = url) } }
-                .onFailure { e -> _ui.update { it.copy(loginError = e.message ?: "Could not start sign-in") } }
+                .onFailure { e -> _ui.update { it.copy(loginError = friendly(e)) } }
         }
     }
 
@@ -371,10 +440,13 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                     _ui.update { it.copy(loginSubmitting = false, loginError = err ?: "Sign-in failed.") }
                     return@launch
                 }
+                note("antigravity sign-in confirmed; login saved by backend")
                 val models = runCatching { client.listModels(refresh = true) }.getOrDefault(emptyList())
                 finishConnectedSetup(client, models, _ui.value.agyVersion, restoredAuth = false)
+                _ui.update { it.copy(statusBanner = "Signed in to Antigravity. Your login is saved for next time.") }
             }.onFailure { exc ->
-                _ui.update { it.copy(loginSubmitting = false, loginError = exc.message ?: "Sign-in failed") }
+                note("sign-in failed: ${friendly(exc)}")
+                _ui.update { it.copy(loginSubmitting = false, loginError = friendly(exc)) }
             }
         }
     }
@@ -395,8 +467,18 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Live-only actions offer to connect instead of silently doing nothing. */
+    private fun liveClient(): AgentApiClient? {
+        val c = api
+        if (c == null || _ui.value.offline) {
+            _ui.update { it.copy(connectOffer = true) }
+            return null
+        }
+        return c
+    }
+
     fun createNewChat() {
-        val client = api ?: return
+        val client = liveClient() ?: return
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { createChatInternal(client) }
                 .onFailure { e -> _ui.update { it.copy(errorText = e.message ?: "Could not create chat") } }
@@ -426,12 +508,117 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openChat(chatId: String) {
-        val client = api ?: return
+        val client = api
         _ui.update { it.copy(loadingChats = true, errorText = null) }
+        if (client == null || _ui.value.offline) {
+            val summary = _ui.value.chats.firstOrNull { it.id == chatId }
+            if (summary == null) {
+                _ui.update { it.copy(loadingChats = false) }
+                return
+            }
+            viewModelScope.launch(Dispatchers.IO) { loadOfflineChat(summary) }
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { openChatInternal(client, chatId) }
-                .onFailure { e -> _ui.update { it.copy(loadingChats = false, errorText = e.message ?: "Could not open chat") } }
+                .onFailure { e -> _ui.update { it.copy(loadingChats = false, errorText = friendly(e)) } }
         }
+    }
+
+    // ---- G3: way back to chats ------------------------------------------------------------
+
+    /** "Return to chat": a live session exists, so just show it. */
+    fun returnToChat() {
+        _ui.update { it.copy(route = AppRoute.Chat) }
+    }
+
+    /** "Open chats" on an account: live session if it is this account's, otherwise history read from the data repo. */
+    fun openChatsFor(account: ColabAccount) {
+        val pat = patStorage.loadPat()
+        when (SessionNavigation.openChats(api != null, _ui.value.liveAccountId, account.id, !pat.isNullOrBlank())) {
+            OpenChatsAction.ShowLive -> _ui.update { it.copy(route = AppRoute.Chat, offline = false) }
+            OpenChatsAction.NeedsPat -> _ui.update {
+                it.copy(errorText = "Save your GitHub PAT in Settings to read saved chats.", route = AppRoute.Settings)
+            }
+            OpenChatsAction.ShowOffline -> {
+                activeAccountId = account.id
+                prefs.selectedAccountId = account.id
+                note("opening saved chats for ${account.nickname} without Colab")
+                _ui.update {
+                    it.copy(
+                        route = AppRoute.Chat,
+                        offline = true,
+                        loadingChats = true,
+                        errorText = null,
+                        chats = emptyList(),
+                        timeline = emptyList(),
+                        currentChatId = null,
+                        currentChatTitle = "Saved chats",
+                        statusText = "Reading saved chats from your data repo...",
+                    )
+                }
+                val repo = _ui.value.dataRepo
+                viewModelScope.launch(Dispatchers.IO) {
+                    runCatching {
+                        val list = ghClient.fetchChatList(pat!!, repo, account.id)
+                        _ui.update { it.copy(chats = list, loadingChats = list.isNotEmpty(), statusText = "") }
+                        if (list.isNotEmpty()) loadOfflineChat(list.first())
+                        else _ui.update { it.copy(loadingChats = false, statusBanner = "No saved chats for ${account.nickname} yet. Connect to start one.") }
+                    }.onFailure { e ->
+                        note("offline chat list failed: ${e.message}")
+                        _ui.update { it.copy(loadingChats = false, statusText = "", errorText = Redaction.redact(e.message ?: "Could not read saved chats.")) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadOfflineChat(summary: ChatSummary) {
+        val pat = patStorage.loadPat() ?: return
+        val acct = activeAccountId ?: return
+        runCatching {
+            val stored = ghClient.fetchChat(pat, _ui.value.dataRepo, acct, summary)
+            _ui.update {
+                it.copy(
+                    loadingChats = false,
+                    currentChatId = summary.id,
+                    currentChatTitle = stored.title.ifBlank { summary.title },
+                    timeline = TimelineReducer.fromEvents(stored.events),
+                    saveStatusText = "Saved history (offline)",
+                    isStreaming = false,
+                )
+            }
+        }.onFailure { e ->
+            note("offline chat failed: ${e.message}")
+            _ui.update { it.copy(loadingChats = false, errorText = Redaction.redact(e.message ?: "Could not read this chat.")) }
+        }
+    }
+
+    /** User accepted the "connect to send" offer. Reuses a live session; otherwise reconnects or opens Colab, never both. */
+    fun confirmConnectOffer() {
+        _ui.update { it.copy(connectOffer = false) }
+        if (api != null && _ui.value.liveAccountId == activeAccountId) {
+            _ui.update { it.copy(offline = false) }
+            finishOfflineToLive()
+            return
+        }
+        if (api != null) {
+            _ui.update { it.copy(statusBanner = "Another account's session is running. Stop it first to connect this one.") }
+            return
+        }
+        reconnectLastOrColab()
+    }
+
+    private fun finishOfflineToLive() {
+        val client = api ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { finishConnectedSetup(client, _ui.value.models, _ui.value.agyVersion, restoredAuth = true) }
+                .onFailure { e -> _ui.update { it.copy(errorText = friendly(e)) } }
+        }
+    }
+
+    fun dismissConnectOffer() {
+        _ui.update { it.copy(connectOffer = false, pendingDraft = "") }
     }
 
     private fun openChatInternal(client: AgentApiClient, chatId: String) {
@@ -454,7 +641,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun renameChat(chatId: String, newTitle: String) {
-        val client = api ?: return
+        val client = liveClient() ?: return
         if (newTitle.isBlank()) return
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
@@ -471,7 +658,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteChat(chatId: String) {
-        val client = api ?: return
+        val client = liveClient() ?: return
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 client.deleteChat(chatId)
@@ -521,6 +708,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun sendMessage(text: String) {
+        val liveForThisChat = api != null && !_ui.value.offline && _ui.value.phase == ConnectionPhase.Ready
+        if (SessionNavigation.sendAction(liveForThisChat) == SendAction.OfferConnect) {
+            if (text.isNotBlank()) _ui.update { it.copy(connectOffer = true, pendingDraft = text.trim()) }
+            return
+        }
         val client = api ?: return
         val cid = _ui.value.currentChatId ?: return
         val trimmed = text.trim()
@@ -540,7 +732,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update {
                     it.copy(
                         isStreaming = false,
-                        errorText = Redaction.redact(exc.message ?: "Failed to send message"),
+                        errorText = friendly(exc),
                     )
                 }
             }
@@ -621,6 +813,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 isStreaming = false,
                 statusText = "",
                 route = AppRoute.Home,
+                liveSession = false,
+                liveAccountId = null,
             )
         }
     }
@@ -649,11 +843,15 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 openWebSocket(client)
                 _ui.update { it.copy(statusText = "Connected") }
             } else {
+                note("backend unreachable after stream closed: ${reason ?: "unreachable"}")
+                api = null
                 _ui.update {
                     it.copy(
                         phase = ConnectionPhase.Disconnected,
                         isStreaming = false,
-                        errorText = "Connection lost (${reason ?: "unreachable"}). Tap Reconnect to resume.",
+                        liveSession = false,
+                        liveAccountId = null,
+                        errorText = "Connection lost (${ErrorMessages.fromNetwork(reason)}) Your chats are still readable; tap Reconnect to resume.",
                     )
                 }
             }

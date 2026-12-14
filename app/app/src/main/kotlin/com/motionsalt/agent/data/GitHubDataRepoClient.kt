@@ -1,6 +1,9 @@
 package com.motionsalt.agent.data
 
+import com.motionsalt.core.ChatSummary
 import com.motionsalt.core.DataRepoGuard
+import com.motionsalt.core.OfflineHistory
+import com.motionsalt.core.StoredChat
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -76,6 +79,39 @@ class GitHubDataRepoClient {
             http.newCall(request(pat, "/repos/$repoSlug/git/refs/tags/$tag", method = "DELETE")).execute().close()
         }
         return deleted
+    }
+
+    /** Reads the saved chat list straight from the private data repo; no Colab needed. */
+    fun fetchChatList(pat: String, repoSlug: String, accountId: String): List<ChatSummary> {
+        val raw = readAsset(pat, repoSlug, OfflineHistory.metaTag(accountId), "index.json") ?: return emptyList()
+        return OfflineHistory.parseIndex(raw)
+    }
+
+    fun fetchChat(pat: String, repoSlug: String, accountId: String, chat: ChatSummary): StoredChat {
+        val raw = readAsset(pat, repoSlug, OfflineHistory.chatsTag(accountId, chat.shard), "${chat.id}.chat.json")
+            ?: throw IOException("This chat's saved history was not found in the data repository.")
+        return OfflineHistory.parseChat(raw)
+    }
+
+    private fun readAsset(pat: String, repoSlug: String, tag: String, base: String): String? {
+        val rel = http.newCall(request(pat, "/repos/$repoSlug/releases/tags/$tag")).execute().use { resp ->
+            if (resp.code == 404) return null
+            if (!resp.isSuccessful) throw IOException("GitHub returned HTTP ${resp.code} while reading saved chats.")
+            JSONObject(resp.body?.string().orEmpty())
+        }
+        val assets = rel.optJSONArray("assets") ?: return null
+        val byName = HashMap<String, Long>()
+        for (i in 0 until assets.length()) {
+            val a = assets.optJSONObject(i) ?: continue
+            if (a.optString("state", "uploaded") == "uploaded") byName[a.optString("name")] = a.optLong("id")
+        }
+        val name = OfflineHistory.pickAsset(byName.keys, base) ?: return null
+        val req = request(pat, "/repos/$repoSlug/releases/assets/${byName[name]}")
+            .newBuilder().header("Accept", "application/octet-stream").build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IOException("GitHub returned HTTP ${resp.code} while reading saved chats.")
+            return resp.body?.string().orEmpty()
+        }
     }
 
     companion object {

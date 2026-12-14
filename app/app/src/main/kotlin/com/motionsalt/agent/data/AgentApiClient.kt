@@ -3,6 +3,7 @@ package com.motionsalt.agent.data
 import com.motionsalt.core.AgentEvent
 import com.motionsalt.core.AgentEventParser
 import com.motionsalt.core.ChatSummary
+import com.motionsalt.core.ErrorMessages
 import com.motionsalt.core.ModelInfo
 import com.motionsalt.core.Pairing
 import com.motionsalt.core.ProjectFileEntry
@@ -61,17 +62,28 @@ class AgentApiClient(
     }
 
     private fun execJson(req: Request): JSONObject {
-        http.newCall(req).execute().use { resp ->
-            val raw = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                val detail = runCatching {
-                    val o = JSONObject(raw)
-                    o.optString("detail").ifBlank { o.optJSONObject("error")?.optString("message").orEmpty() }
-                }.getOrDefault("")
-                throw ApiException(resp.code, detail.ifBlank { "Request failed (HTTP ${resp.code})" })
+        try {
+            http.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    throw ApiException(resp.code, ErrorMessages.fromHttp(resp.code, raw))
+                }
+                if (raw.isBlank()) return JSONObject()
+                return runCatching { JSONObject(raw) }.getOrElse {
+                    throw ApiException(resp.code, ErrorMessages.fromHttp(resp.code, raw))
+                }
             }
-            return if (raw.isBlank()) JSONObject() else JSONObject(raw)
+        } catch (e: ApiException) {
+            throw e
+        } catch (e: IOException) {
+            throw ApiException(0, ErrorMessages.fromNetwork(e.message))
         }
+    }
+
+    /** Recent backend log lines (already redacted by the backend). */
+    fun backendLog(): String {
+        val res = execJson(reqBuilder("/api/v1/log?lines=200").get().build())
+        return res.optString("log")
     }
 
     fun health(): JSONObject {

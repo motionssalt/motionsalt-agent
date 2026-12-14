@@ -103,6 +103,7 @@ fun ChatScreen(
 ) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val appContext = androidx.compose.ui.platform.LocalContext.current
     var inputText by remember { mutableStateOf("") }
     var showModelMenu by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<ChatSummary?>(null) }
@@ -286,7 +287,12 @@ fun ChatScreen(
                         },
                     )
 
-                    ConnectionStatusStrip(ui = ui, onReconnect = { vm.reconnectLastOrColab() }, onDismissError = { vm.dismissError() })
+                    ConnectionStatusStrip(
+                        ui = ui,
+                        onReconnect = { vm.reconnectLastOrColab() },
+                        onDismissError = { vm.dismissError() },
+                        onCopyLog = { vm.collectDiagnostics { text -> copyToClipboard(appContext, "MOTIONSALT Agent log", text) } },
+                    )
                 }
             },
         ) { innerPadding ->
@@ -297,6 +303,13 @@ fun ChatScreen(
                     .navigationBarsPadding()
                     .imePadding(),
             ) {
+                if (ui.connectOffer) {
+                    ConnectOfferDialog(
+                        hasDraft = ui.pendingDraft.isNotBlank(),
+                        onConnect = { vm.confirmConnectOffer() },
+                        onDismiss = { vm.dismissConnectOffer() },
+                    )
+                }
                 if (ui.phase == ConnectionPhase.NeedsAntigravitySignIn) {
                     AntigravitySignInCard(
                         loginUrl = ui.loginUrl,
@@ -402,7 +415,7 @@ fun ChatScreen(
                             onValueChange = { inputText = it },
                             placeholder = { Text("Message Antigravity...") },
                             maxLines = 5,
-                            enabled = ui.phase == ConnectionPhase.Ready,
+                            enabled = ui.phase == ConnectionPhase.Ready || ui.phase == ConnectionPhase.Disconnected || ui.phase == ConnectionPhase.Error,
                             modifier = Modifier.weight(1f),
                         )
                         if (ui.isStreaming) {
@@ -425,7 +438,7 @@ fun ChatScreen(
                                     inputText = ""
                                     vm.sendMessage(msg)
                                 },
-                                enabled = ui.phase == ConnectionPhase.Ready && (inputText.isNotBlank() || ui.pendingAttachments.isNotEmpty()),
+                                enabled = (ui.phase == ConnectionPhase.Ready || ui.phase == ConnectionPhase.Disconnected || ui.phase == ConnectionPhase.Error) && (inputText.isNotBlank() || ui.pendingAttachments.isNotEmpty()),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(MaterialTheme.colorScheme.primaryContainer),
@@ -541,6 +554,7 @@ private fun ConnectionStatusStrip(
     ui: AgentUiState,
     onReconnect: () -> Unit,
     onDismissError: () -> Unit,
+    onCopyLog: () -> Unit = {},
 ) {
     val busy = ui.phase in listOf(
         ConnectionPhase.OpeningColab,
@@ -577,6 +591,7 @@ private fun ConnectionStatusStrip(
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.weight(1f),
                 )
+                TextButton(onClick = onCopyLog) { Text("Copy log") }
                 TextButton(onClick = onReconnect) { Text("Reconnect") }
                 IconButton(onClick = onDismissError, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Default.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
@@ -593,7 +608,7 @@ private fun ConnectionStatusStrip(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("Disconnected", style = MaterialTheme.typography.bodySmall)
+                Text(if (ui.offline) "Saved chats (offline)" else "Disconnected", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = onReconnect, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                     Text("Reconnect")
                 }
@@ -902,4 +917,21 @@ private fun DiffCardView(file: DiffFile) {
             }
         }
     }
+}
+
+
+@Composable
+fun ConnectOfferDialog(hasDraft: Boolean, onConnect: () -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Connect to send?") },
+        text = {
+            Text(
+                if (hasDraft) "Sending needs a running Colab session. Connect now and your message will be sent as soon as it is ready."
+                else "This needs a running Colab session. Connect now?",
+            )
+        },
+        confirmButton = { Button(onClick = onConnect) { Text("Connect") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
+    )
 }

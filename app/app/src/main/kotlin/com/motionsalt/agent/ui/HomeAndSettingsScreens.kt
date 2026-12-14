@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.motionsalt.agent.BuildConfig
 import com.motionsalt.agent.data.ThemeChoice
 import com.motionsalt.colabhost.ColabAccount
+import com.motionsalt.core.SessionNavigation
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -168,6 +169,10 @@ fun HomeScreen(
                 }
             }
 
+            if (SessionNavigation.showReturnToChat(ui.liveSession)) {
+                ReturnToChatButton(onClick = { vm.returnToChat() })
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -197,33 +202,13 @@ fun HomeScreen(
                 }
             } else {
                 ui.colab.accounts.forEach { account ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth().clickable { vm.openAccountColab(account) },
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(account.nickname, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "Isolated WebView profile",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            IconButton(onClick = { vm.openAccountColab(account) }) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = "Open Colab")
-                            }
-                            IconButton(onClick = { deleteTarget = account }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete account")
-                            }
-                        }
-                    }
+                    AccountRow(
+                        account = account,
+                        live = ui.liveSession && ui.liveAccountId == account.id,
+                        onOpenChats = { vm.openChatsFor(account) },
+                        onOpenColab = { vm.openAccountColab(account) },
+                        onDelete = { deleteTarget = account },
+                    )
                 }
             }
 
@@ -436,6 +421,56 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+
+@Composable
+fun ReturnToChatButton(onClick: () -> Unit) {
+    Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Text("Return to chat")
+    }
+}
+
+@Composable
+fun AccountRow(
+    account: ColabAccount,
+    live: Boolean,
+    onOpenChats: () -> Unit,
+    onOpenColab: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(account.nickname, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (live) "Session running" else "Isolated WebView profile",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onOpenColab) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = "Open Colab")
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete account")
+                }
+            }
+            OutlinedButton(onClick = onOpenChats, modifier = Modifier.fillMaxWidth()) {
+                Text("Open chats")
+            }
         }
     }
 }
