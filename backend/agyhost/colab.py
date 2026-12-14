@@ -181,7 +181,7 @@ def run(
             on_status=_on_status,
         )
         current["tunnel"] = tun
-        ok, problems = selfcheck.check_backend(tun.url, token, session_id)
+        ok, problems = selfcheck.check_backend_with_retry(tun.url, token, session_id)
         if not ok:
             log.note("readiness check through tunnel failed: " + "; ".join(problems), "ERROR")
             raise RuntimeError("The tunnel opened but the agent host did not answer correctly: " + "; ".join(problems)[:240])

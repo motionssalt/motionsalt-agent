@@ -151,3 +151,24 @@ class G1Test(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_readiness_retries_then_succeeds():
+    from agyhost import selfcheck
+    calls = []
+
+    def fake(base, tok, sid, timeout=20):
+        calls.append(1)
+        return (len(calls) >= 3), ([] if len(calls) >= 3 else ["health: URLError: Name or service not known"])
+
+    slept = []
+    ok, problems = selfcheck.check_backend_with_retry("https://x", "t", "s", attempts=5, delay=1, sleep=slept.append, check=fake)
+    assert ok and not problems and len(calls) == 3 and slept == [1, 1]
+
+
+def test_readiness_gives_up_with_last_problems():
+    from agyhost import selfcheck
+    ok, problems = selfcheck.check_backend_with_retry(
+        "https://x", "t", "s", attempts=3, delay=0, sleep=lambda _s: None,
+        check=lambda *a, **k: (False, ["health: HTTP 502 'x'"]))
+    assert not ok and problems == ["health: HTTP 502 'x'"]

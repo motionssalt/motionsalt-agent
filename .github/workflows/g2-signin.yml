@@ -1,0 +1,31 @@
+name: G2 Sign-in (real agy)
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths: [ 'scripts/g2_signin.py', '.github/workflows/g2-signin.yml', 'backend/agyhost/login.py', 'backend/agyhost/runner.py', 'backend/agyhost/server.py' ]
+jobs:
+  signin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r backend/requirements.txt
+      - name: Real agy sign-in checks
+        run: |
+          set +e
+          python3 -u scripts/g2_signin.py > "$RUNNER_TEMP/g2.log" 2>&1
+          echo "$?" > "$RUNNER_TEMP/g2.status"
+          echo "EXIT $(cat $RUNNER_TEMP/g2.status)" >> "$RUNNER_TEMP/g2.log"
+      - name: Publish log
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_log_api.py g2-${{ github.run_id }} "$RUNNER_TEMP/g2.log"
+      - name: Fail if checks failed
+        run: test "$(cat $RUNNER_TEMP/g2.status)" = "0"

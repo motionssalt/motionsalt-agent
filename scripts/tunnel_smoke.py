@@ -30,7 +30,23 @@ def free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def verify_authenticated_health(url: str, token: str, session_id: str) -> None:
+def verify_authenticated_health(url: str, token: str, session_id: str, attempts: int = 12) -> None:
+    """New tunnel hostnames can take a while to resolve; retry transport errors before failing."""
+    last: Exception | None = None
+    for i in range(attempts):
+        try:
+            _verify_once(url, token, session_id)
+            return
+        except urllib.error.URLError as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                raise
+            last = exc
+            print(f"retry {i + 1}/{attempts}: {exc.reason}", flush=True)
+            time.sleep(5)
+    raise AssertionError(f"tunnel hostname never became reachable: {last}")
+
+
+def _verify_once(url: str, token: str, session_id: str) -> None:
     health_url = url.rstrip("/") + "/api/v1/health"
     # 1. Unauthenticated must fail with our 401 JSON
     req_unauth = urllib.request.Request(health_url, headers={"User-Agent": "MotionSalt-Agent-Smoke/1"})

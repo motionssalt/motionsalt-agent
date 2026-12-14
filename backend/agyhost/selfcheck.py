@@ -1,5 +1,6 @@
 """Readiness probe: call the backend the way the app does and require JSON, never an HTML/5xx page."""
 import json
+import time
 import urllib.error
 import urllib.request
 
@@ -32,3 +33,18 @@ def check_backend(base_url, token, session_id, timeout=20):
         except Exception as e:  # noqa: BLE001
             problems.append(f"{path}: {type(e).__name__}: {e}")
     return (not problems), problems
+
+
+def check_backend_with_retry(base_url, token, session_id, attempts=8, delay=4.0, timeout=20,
+                             sleep=time.sleep, check=None):
+    """A brand-new tunnel hostname can take several seconds to resolve/route. Retry transport-level
+    and edge-error failures a bounded number of times before reporting the last problems."""
+    check = check or check_backend
+    problems = []
+    for i in range(max(1, attempts)):
+        ok, problems = check(base_url, token, session_id, timeout=timeout)
+        if ok:
+            return True, []
+        if i + 1 < attempts:
+            sleep(delay)
+    return False, problems
