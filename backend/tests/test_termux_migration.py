@@ -18,6 +18,8 @@ from starlette.testclient import TestClient
 from agyhost import connection, local_host, runner, terminal
 from agyhost.server import create_app
 
+pytestmark = pytest.mark.timeout(60)
+
 FAKE_TUI = str(Path(__file__).with_name("fake_tui.py"))
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -109,47 +111,49 @@ def test_starlette_fallback_serves_terminal_rest_and_ws(tmp_path, monkeypatch):
     )
     mgr = runner.AgentSessionManager(agy_bin="/bin/true", home_dir=tmp_path / "home", workspaces_root=tmp_path / "ws")
     app = create_app(mgr, "tok-starlette", "sid-s", terminal=tm, force_starlette=True)
-    client = TestClient(app)
+    with TestClient(app) as client:
+        try:
+            assert client.get("/api/v1/health").status_code == 401
+            h = client.get("/api/v1/health", headers={"Authorization": "Bearer tok-starlette"})
+            assert h.status_code == 200
+            assert h.json()["mode"] == "termux"
+            assert h.json()["session_id"] == "sid-s"
 
-    assert client.get("/api/v1/health").status_code == 401
-    h = client.get("/api/v1/health", headers={"Authorization": "Bearer tok-starlette"})
-    assert h.status_code == 200
-    assert h.json()["mode"] == "termux"
-    assert h.json()["session_id"] == "sid-s"
+            with client.websocket_connect("/api/v1/term/ws?token=tok-starlette&probe=1") as ws:
+                probe = ws.receive_json()
+                assert probe == {"t": "probe", "ok": True, "session_id": "sid-s"}
 
-    with client.websocket_connect("/api/v1/term/ws?token=tok-starlette&probe=1") as ws:
-        probe = ws.receive_json()
-        assert probe == {"t": "probe", "ok": True, "session_id": "sid-s"}
+            with client.websocket_connect("/api/v1/term/ws?token=tok-starlette&cols=80&rows=24") as ws:
+                hello = ws.receive_json()
+                assert hello["t"] == "hello"
+                assert hello["cols"] == 80
+                ws.send_json({"t": "in", "d": "z"})
+                got = b""
+                for _ in range(100):
+                    msg = ws.receive()
+                    if msg.get("bytes") is not None:
+                        got += msg["bytes"]
+                        if b"GOT:7a" in got:
+                            break
+                assert b"GOT:7a" in got
 
-    with client.websocket_connect("/api/v1/term/ws?token=tok-starlette&cols=80&rows=24") as ws:
-        hello = ws.receive_json()
-        assert hello["t"] == "hello"
-        assert hello["cols"] == 80
-        ws.send_json({"t": "in", "d": "z"})
-        got = b""
-        for _ in range(100):
-            msg = ws.receive()
-            if msg.get("bytes") is not None:
-                got += msg["bytes"]
-                if b"GOT:7a" in got:
-                    break
-        assert b"GOT:7a" in got
+            up = client.post(
+                "/api/v1/term/upload?type=true",
+                headers={"Authorization": "Bearer tok-starlette"},
+                files={"file": ("hello.txt", b"hi termux", "text/plain")},
+            )
+            assert up.status_code == 200
+            assert up.json()["name"] == "hello.txt"
 
-    up = client.post(
-        "/api/v1/term/upload?type=true",
-        headers={"Authorization": "Bearer tok-starlette"},
-        files={"file": ("hello.txt", b"hi termux", "text/plain")},
-    )
-    assert up.status_code == 200
-    assert up.json()["name"] == "hello.txt"
+            ls = client.get("/api/v1/term/files", headers={"Authorization": "Bearer tok-starlette"})
+            assert ls.status_code == 200
+            assert any(i["name"] == "uploads" for i in ls.json()["items"])
 
-    ls = client.get("/api/v1/term/files", headers={"Authorization": "Bearer tok-starlette"})
-    assert ls.status_code == 200
-    assert any(i["name"] == "uploads" for i in ls.json()["items"])
-
-    dl = client.get("/api/v1/term/files/download?path=uploads/hello.txt", headers={"Authorization": "Bearer tok-starlette"})
-    assert dl.status_code == 200
-    assert dl.content == b"hi termux"
+            dl = client.get("/api/v1/term/files/download?path=uploads/hello.txt", headers={"Authorization": "Bearer tok-starlette"})
+            assert dl.status_code == 200
+            assert dl.content == b"hi termux"
+        finally:
+            client.post("/api/v1/term/stop", headers={"Authorization": "Bearer tok-starlette"})
 
 
 def test_local_host_daemon_starts_reuses_and_shuts_down(tmp_path):
