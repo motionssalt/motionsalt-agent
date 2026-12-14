@@ -257,19 +257,25 @@
         "t": "2026-12-14T08:40:00Z",
         "decision": "Keep Agent terminal speech-shield adaptive + monochrome icon verified per APK by verify_launcher_apk.py.",
         "reason": "Confirmed SHA-256 and visual path difference from MotionSalt-Upscaler across every vector, monochrome, and 10 PNG fallbacks."
+      },
+      {
+        "t": "2026-12-14T09:13:00Z",
+        "decision": "Lock terminal WebView CSS to position:fixed/100%, gate A.onReady on non-trivial #t bounds (>=32x32), sync html/body/#t + WebView backgroundColor, disable native scrollbars/algorithmic darkening, fit on OnLayoutChange/Hello, and handle touch-swipe scroll in JS.",
+        "reason": "Device screenshot from app-v1.0.20 (Light theme) showed a single 1-row (#FAFBFD, 36px) terminal strip over a solid #0A0E14 WebView with an Android native scrollbar: fit.fit() fired onReady(cols, 1) during initial pre-layout frame, leaving .xterm sized to 1 row while html/#t stayed #0A0E14 and WebView lacked MATCH_PARENT LayoutParams, fit-on-layout, and touch scroll support in xterm 6.0.0."
       }
     ],
     "known_issues": [],
     "release": {
-      "tag": "app-v1.0.20",
-      "version_code": 20,
-      "version_name": "1.0.20",
-      "url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.20",
-      "android_ci_run": 49245412554,
+      "tag": "app-v1.0.22",
+      "version_code": 22,
+      "version_name": "1.0.22",
+      "url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.22",
+      "android_ci_run": 49251047982,
       "backend_ci_run": 49244666381,
       "tunnel_smoke_ci_run": 49244666482,
       "g1_ci_run": 49244666359,
-      "g2_ci_run": 49244666449
+      "g2_ci_run": 49244666449,
+      "commit": "0312d632d5e70897c033b6c70c68257247caa0ab"
     },
     "requires_device_verification": [
       "Launch a fresh Colab runtime from the app, pair via pairing code, and confirm interactive agy TUI renders inside Terminal Mode.",

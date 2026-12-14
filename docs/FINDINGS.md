@@ -179,3 +179,18 @@ Decision: drive agy through **ACP** (structured tool_call/tool_call_update, sess
   - `G1 Repro`: `49244666359`, `G2 Sign-in (real agy)`: `49244666449`
   - `Android Build, Tests & Release`: `49245412554` (JS tests 9/9 passed, `:core:test`, `:colabhost:testDebugUnitTest`, `:app:testDebugUnitTest` including Robolectric `TerminalScreenUiTest` + `TerminalApiClientTest`, signed `app-v1.0.20`)
   - Release URL: https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.20
+
+## 2026-12-14T09:13:00Z Fix terminal WebView 1-row collapse, theme background, and touch scroll (app-v1.0.22)
+- **Root cause from device screenshot (`app-v1.0.20`, Light theme):**
+  1. `terminal.html` gave `html,body` fixed `background:#0A0E14` without `height:100%`/`position:fixed` and `.xterm` lacked `height:100%`, while `terminal-app.js` called `fit.fit()` + `A.onReady(cols, rows)` immediately on load before Android `AndroidView` finished measuring `#t`. When initial height was 1 row, tmux/PTY started tiny and `.xterm` painted only row 0 (`#FAFBFD`) while `#t` padding and rows below stayed dark `#0A0E14`.
+  2. `setDark(false)` only updated `document.body.style.background`, leaving `html` and `#t` `#0A0E14`, and `TerminalWebViewController` did not set `WebView.setBackgroundColor(...)`, `MATCH_PARENT` `LayoutParams`, `loadWithOverviewMode = false`, `isAlgorithmicDarkeningAllowed = false` (API 33+), `OnLayoutChangeListener` fit triggers, or `fit()` after `TermControlEvent.Hello`.
+  3. Native Android WebView vertical scrollbars remained enabled (`10px` `#BFBFBF` thumb visible), while `xterm.js` 6.0.0 did not scroll terminal scrollback on mobile finger drags without custom `touchstart`/`touchmove` translation to `term.scrollLines(...)`.
+- **Fix (`0312d63`):**
+  - `terminal.html`: locked `html,body` (`position:fixed;inset:0;width:100%;height:100%;overflow:hidden`), `#t` (`position:absolute;inset:0;padding:2px 4px;touch-action:none`), `.xterm{width:100%;height:100%}`, and `.xterm .xterm-viewport{overflow-y:hidden!important;background:transparent!important}`.
+  - `terminal-app.js`: gated `A.onReady` on `#t` having real bounds (`>=32x32` via `ResizeObserver` / `resize` / `fonts.ready`, 350ms fallback), synced `documentElement`, `body`, `#t`, and `term.refresh` inside `setDark()`, and added vertical touch-swipe -> `term.scrollLines()` handling.
+  - `TerminalScreen.kt` & `TerminalWebViewController.kt`: set `MATCH_PARENT` `LayoutParams`, synced `WebView.setBackgroundColor` on attach + Compose `update` + `setDark`, disabled scrollbars and `isAlgorithmicDarkeningAllowed` (API 33+), and refit via `OnLayoutChangeListener` + `TermControlEvent.Hello`.
+- **Verification:**
+  - Headless Chromium (`playwright-core`, mobile touch profile `412x800`): confirmed `onReady` stays `0` at `412x1`, fires `50x52` after `412x800`, fills full viewport (`xtermH=796`, `rowCount=52`, `docScrollH=800`), matches `#FAFBFD`/`#0A0E14` across all layers, and scrolls lines on touch drag.
+  - JS unit suite (`node --test app/terminal-js-tests/*.test.js`): 2 suites (`layout.test.js` + `links.test.js`) passed.
+  - Android CI (`Android Build, Tests & Release` run `49251047982`): `tests` (`151520903431`, incl. Robolectric `TerminalScreenUiTest`) and `release` (`151521929648`) both passed.
+  - Release URL: https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.22
