@@ -10,4 +10,6 @@ req = urllib.request.Request(url, data=body, method="PUT", headers={"Authorizati
 try:
     print(urllib.request.urlopen(req).status)
 except urllib.error.HTTPError as e:
-    print("PUBLISH FAILED", e.code, e.read()[:300]); sys.exit(1)
+    msg = "PUBLISH FAILED %s %s" % (e.code, e.read()[:300]); print("::error::" + msg.replace("\n", " ")); sys.exit(1)
+except Exception as e:
+    print("::error::PUBLISH EXC %r" % (e,)); sys.exit(1)
