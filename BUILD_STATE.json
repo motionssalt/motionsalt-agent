@@ -2,8 +2,8 @@
   "project": "motionsalt-agent",
   "repo": "motionssalt/motionsalt-agent",
   "goal": "Native Android chat front end to Antigravity CLI (agy) running in Google Colab",
-  "status": "completed",
-  "current_phase": "7",
+  "status": "in_progress",
+  "current_phase": "terminal_mode",
   "queue": [
     {
       "id": "1",
@@ -110,7 +110,7 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T02:11:26Z",
+  "last_updated": "2026-12-14T07:58:17Z",
   "last_session_note": "Fix round 2 complete: G0-G3 verified; app-v1.0.13 released.",
   "fix_round_1": {
     "status": "completed",
@@ -194,5 +194,55 @@
       }
     ],
     "completed_at": "2026-12-14T02:11:26Z"
+  },
+  "terminal_mode": {
+    "started": "2026-12-14T07:58:17Z",
+    "note": "Replaces older bug queues (fix_round_1, fix_round_2).",
+    "queue": [
+      {
+        "id": "T1",
+        "title": "Reliable connection (429 backoff, account-free fallback, health checks, logs in cell)",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "T2",
+        "title": "Terminal backend: agy in a pty over authenticated WebSocket, resize, reconnect keeps process (tmux or equivalent)",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "T3",
+        "title": "Terminal screen in app: emulator, extra keys, paste, tappable links",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "T4",
+        "title": "Files: attach/upload into working folder + type path; download",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "T5",
+        "title": "Persistence: agy credential files per account, conversation data, working folder; round trip test",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "T6",
+        "title": "Show Colab / Disconnect and stop runtime work after failure; Return to terminal from accounts",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "T7",
+        "title": "New app icon distinct from Upscaler, with themed version",
+        "status": "pending",
+        "notes": ""
+      }
+    ],
+    "decisions": [],
+    "known_issues": []
   }
 }
