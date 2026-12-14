@@ -297,73 +297,76 @@ class AgyHostTest(unittest.TestCase):
                 store_factory=lambda tok, repo: shared_store,
             )
             tok = "test-session-token-123"
-            client1 = TestClient(create_app(mgr1, tok, "s1"))
+            with TestClient(create_app(mgr1, tok, "s1")) as client1:
 
-            # 1. Unauthorized health must match tunnel.is_our_401
-            r401 = client1.get("/api/v1/health")
-            self.assertEqual(r401.status_code, 401)
-            self.assertTrue(is_our_401(r401.status_code, r401.text))
+                # 1. Unauthorized health must match tunnel.is_our_401
+                r401 = client1.get("/api/v1/health")
+                self.assertEqual(r401.status_code, 401)
+                self.assertTrue(is_our_401(r401.status_code, r401.text))
 
-            hdr = {"Authorization": f"Bearer {tok}"}
-            self.assertEqual(client1.get("/api/v1/health", headers=hdr).status_code, 200)
+                hdr = {"Authorization": f"Bearer {tok}"}
+                self.assertEqual(client1.get("/api/v1/health", headers=hdr).status_code, 200)
 
-            # 2. Refuse public repo
-            r_pub = client1.post("/api/v1/session/init", headers=hdr, json={
-                "github_pat": "pat", "account_id": "acct1", "data_repo": "motionssalt/motionsalt-agent"
-            })
-            self.assertEqual(r_pub.status_code, 400)
+                # 2. Refuse public repo
+                r_pub = client1.post("/api/v1/session/init", headers=hdr, json={
+                    "github_pat": "pat", "account_id": "acct1", "data_repo": "motionssalt/motionsalt-agent"
+                })
+                self.assertEqual(r_pub.status_code, 400)
 
-            # 3. Init on clean runtime -> not signed in yet
-            r_init = client1.post("/api/v1/session/init", headers=hdr, json={
-                "github_pat": "pat", "account_id": "acct1", "data_repo": "motionssalt/motionsalt-agent-data"
-            })
-            self.assertEqual(r_init.status_code, 200)
-            self.assertFalse(r_init.json()["signed_in"])
+                # 3. Init on clean runtime -> not signed in yet
+                r_init = client1.post("/api/v1/session/init", headers=hdr, json={
+                    "github_pat": "pat", "account_id": "acct1", "data_repo": "motionssalt/motionsalt-agent-data"
+                })
+                self.assertEqual(r_init.status_code, 200)
+                self.assertFalse(r_init.json()["signed_in"])
 
-            # 4. Login flow -> saves auth.tgz to shared_store
-            r_start = client1.post("/api/v1/auth/login/start", headers=hdr)
-            self.assertIn("accounts.google.com", r_start.json()["url"])
-            r_sub = client1.post("/api/v1/auth/login/submit", headers=hdr, json={"code": "goodcode1"})
-            self.assertTrue(r_sub.json()["ok"])
-            self.assertGreaterEqual(len(r_sub.json()["models"]), 2)
+                # 4. Login flow -> saves auth.tgz to shared_store
+                r_start = client1.post("/api/v1/auth/login/start", headers=hdr)
+                self.assertIn("accounts.google.com", r_start.json()["url"])
+                r_sub = client1.post("/api/v1/auth/login/submit", headers=hdr, json={"code": "goodcode1"})
+                self.assertTrue(r_sub.json()["ok"])
+                self.assertGreaterEqual(len(r_sub.json()["models"]), 2)
 
-            # 5. Create chat, upload attachment, run turn + answer permission + verify file saved
-            c = client1.post("/api/v1/chats", headers=hdr, json={"title": "Test chat"}).json()
-            cid = c["chat_id"]
+                # 5. Create chat, upload attachment, run turn + answer permission + verify file saved
+                c = client1.post("/api/v1/chats", headers=hdr, json={"title": "Test chat"}).json()
+                cid = c["chat_id"]
 
-            r_att = client1.post(
-                f"/api/v1/chats/{cid}/attachments",
-                headers=hdr,
-                files={"file": ("note.txt", b"hello attachment", "text/plain")},
-            )
-            self.assertEqual(r_att.json()["name"], "note.txt")
+                r_att = client1.post(
+                    f"/api/v1/chats/{cid}/attachments",
+                    headers=hdr,
+                    files={"file": ("note.txt", b"hello attachment", "text/plain")},
+                )
+                self.assertEqual(r_att.json()["name"], "note.txt")
 
-            with client1.websocket_connect(f"/api/v1/ws?token={tok}") as ws:
-                r_turn = client1.post(f"/api/v1/chats/{cid}/turn", headers=hdr, json={"text": "Create hello"})
-                self.assertEqual(r_turn.status_code, 200)
-                seen = []
-                while True:
-                    ev = ws.receive_json()
-                    seen.append(ev)
-                    if ev.get("t") == "permission":
-                        client1.post(f"/api/v1/chats/{cid}/permission", headers=hdr, json={
-                            "id": ev["id"], "option_id": "allow", "option_name": "Allow once"
-                        })
-                    if ev.get("t") == "save_status":
-                        break
+                with client1.websocket_connect(f"/api/v1/ws?token={tok}") as ws:
+                    r_turn = client1.post(f"/api/v1/chats/{cid}/turn", headers=hdr, json={"text": "Create hello"})
+                    self.assertEqual(r_turn.status_code, 200)
+                    seen = []
+                    while True:
+                        ev = ws.receive_json()
+                        seen.append(ev)
+                        if ev.get("t") == "permission":
+                            client1.post(f"/api/v1/chats/{cid}/permission", headers=hdr, json={
+                                "id": ev["id"], "option_id": "allow", "option_name": "Allow once"
+                            })
+                        if ev.get("t") == "save_status":
+                            break
 
-                types = [e["t"] for e in seen]
-                self.assertIn("user", types)
-                self.assertIn("thought", types)
-                self.assertIn("tool", types)
-                self.assertIn("permission", types)
-                self.assertIn("text", types)
-                self.assertIn("turn_end", types)
-                self.assertIn("save_status", types)
+                    types = [e["t"] for e in seen]
+                    self.assertIn("user", types)
+                    self.assertIn("thought", types)
+                    self.assertIn("tool", types)
+                    self.assertIn("permission", types)
+                    self.assertIn("text", types)
+                    self.assertIn("turn_end", types)
+                    self.assertIn("save_status", types)
 
-            files = client1.get(f"/api/v1/chats/{cid}/files", headers=hdr).json()["files"]
-            self.assertTrue(any(f["path"] == "hello.txt" for f in files))
+                files = client1.get(f"/api/v1/chats/{cid}/files", headers=hdr).json()["files"]
+                self.assertTrue(any(f["path"] == "hello.txt" for f in files))
 
+            # Check rename and bad login handling via separate client
+            r_ren = client1.patch(f"/api/v1/chats/{cid}", headers=hdr, json={"title": "Renamed chat"})
+            self.assertTrue(r_ren.json()["ok"])
             # 6. Simulate runtime restart: completely fresh home2 and ws2!
             home2 = d / "home2"
             home2.mkdir()
@@ -374,22 +377,25 @@ class AgyHostTest(unittest.TestCase):
                 workspaces_root=ws2,
                 store_factory=lambda tok, repo: shared_store,
             )
-            client2 = TestClient(create_app(mgr2, tok, "s2"))
-            r_init2 = client2.post("/api/v1/session/init", headers=hdr, json={
-                "github_pat": "pat", "account_id": "acct1", "data_repo": "motionssalt/motionsalt-agent-data"
-            })
-            self.assertTrue(r_init2.json()["signed_in"])
-            self.assertTrue(r_init2.json()["restored_auth"])
+            with TestClient(create_app(mgr2, tok, "s2")) as client2:
+                r_init2 = client2.post("/api/v1/session/init", headers=hdr, json={
+                    "github_pat": "pat", "account_id": "acct1", "data_repo": "motionssalt/motionsalt-agent-data"
+                })
+                self.assertTrue(r_init2.json()["signed_in"])
+                self.assertTrue(r_init2.json()["restored_auth"])
 
-            chats = client2.get("/api/v1/chats", headers=hdr).json()["chats"]
-            self.assertEqual(len(chats), 1)
-            opened = client2.post(f"/api/v1/chats/{cid}/open", headers=hdr).json()
-            self.assertTrue(any(e.get("t") == "text" and "Done!" in e.get("text", "") for e in opened["events"]))
-            self.assertTrue((ws2 / cid / "hello.txt").exists())
-            dl = client2.get(f"/api/v1/chats/{cid}/files/download?path=hello.txt", headers=hdr)
-            self.assertEqual(dl.status_code, 200)
-            self.assertIn(b"created by agent", dl.content)
+                chats = client2.get("/api/v1/chats", headers=hdr).json()["chats"]
+                self.assertEqual(len(chats), 1)
+                opened = client2.post(f"/api/v1/chats/{cid}/open", headers=hdr).json()
+                self.assertTrue(any(e.get("t") == "text" and "Done!" in e.get("text", "") for e in opened["events"]))
+                self.assertTrue((ws2 / cid / "hello.txt").exists())
+                dl = client2.get(f"/api/v1/chats/{cid}/files/download?path=hello.txt", headers=hdr)
+                self.assertEqual(dl.status_code, 200)
+                self.assertIn(b"created by agent", dl.content)
+                self.assertEqual(chats[0]["title"], "Renamed chat")
+                client2.delete(f"/api/v1/chats/{cid}", headers=hdr)
+                self.assertEqual(client2.get("/api/v1/chats", headers=hdr).json()["chats"], [])
 
 
-if __name__ == "__main__":
-    unittest.main()
+    if __name__ == "__main__":
+        unittest.main()

@@ -1,0 +1,441 @@
+package com.motionsalt.agent.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.motionsalt.agent.BuildConfig
+import com.motionsalt.agent.data.ThemeChoice
+import com.motionsalt.colabhost.ColabAccount
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    ui: AgentUiState,
+    vm: AgentViewModel,
+) {
+    var showAddDialog by remember { mutableStateOf(false) }
+    var newNick by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<ColabAccount?>(null) }
+    var showCodeDialog by remember { mutableStateOf(false) }
+    var manualCode by remember { mutableStateOf("") }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("MOTIONSALT Agent") },
+                actions = {
+                    if (ui.currentChatId != null) {
+                        TextButton(onClick = { vm.navigate(AppRoute.Chat) }) {
+                            Text("Chat")
+                        }
+                    }
+                    IconButton(onClick = { vm.navigate(AppRoute.Settings) }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings")
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (!ui.termsAccepted) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Before you start", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "This app runs the official Antigravity CLI inside your Google Colab session. Free Colab may reclaim inactive runtimes, and driving Antigravity from a third-party app may trigger Antigravity account limits or suspension. Do not rotate accounts to bypass limits.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(onClick = { vm.acceptTermsNotice() }) {
+                            Text("Acknowledge")
+                        }
+                    }
+                }
+            }
+
+            if (!ui.hasPat) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("GitHub token required", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text(
+                            "Add a fine-grained GitHub PAT in Settings scoped ONLY to ${ui.dataRepo} (Contents: Read and write) so logins, chats, and project files are saved privately.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        Button(onClick = { vm.navigate(AppRoute.Settings) }) {
+                            Text("Open Settings")
+                        }
+                    }
+                }
+            }
+
+            if (ui.errorText != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            ui.errorText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { vm.dismissError() }) { Text("Dismiss") }
+                    }
+                }
+            }
+
+            if (ui.statusBanner != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(ui.statusBanner, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { vm.dismissError() }) { Text("OK") }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Google Accounts", style = MaterialTheme.typography.titleMedium)
+                Button(onClick = { showAddDialog = true }) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(" Add account")
+                }
+            }
+
+            if (ui.colab.accounts.isEmpty()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("No accounts added yet", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Add a Google account to sign in once with an isolated browser profile, then launch Colab.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                ui.colab.accounts.forEach { account ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth().clickable { vm.openAccountColab(account) },
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(account.nickname, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Isolated WebView profile",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(onClick = { vm.openAccountColab(account) }) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = "Open Colab")
+                            }
+                            IconButton(onClick = { deleteTarget = account }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete account")
+                            }
+                        }
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = { showCodeDialog = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(" Connect with MSA1 code")
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            title = { Text("Add Google account") },
+            text = {
+                OutlinedTextField(
+                    value = newNick,
+                    onValueChange = { newNick = it },
+                    label = { Text("Account label (e.g. Victor Main)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val nick = newNick.trim()
+                    showAddDialog = false
+                    newNick = ""
+                    vm.startAddAccount(nick)
+                }) { Text("Sign in") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    deleteTarget?.let { acct ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete ${acct.nickname}?") },
+            text = {
+                Text("This clears the local browser profile and deletes saved Antigravity login, chats, and project files for this account from ${ui.dataRepo}.")
+            },
+            confirmButton = {
+                Button(onClick = {
+                    vm.deleteAccount(acct)
+                    deleteTarget = null
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showCodeDialog) {
+        AlertDialog(
+            onDismissRequest = { showCodeDialog = false },
+            title = { Text("Connect with code") },
+            text = {
+                OutlinedTextField(
+                    value = manualCode,
+                    onValueChange = { manualCode = it },
+                    label = { Text("Paste MSA1. code") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val code = manualCode.trim()
+                    showCodeDialog = false
+                    manualCode = ""
+                    if (code.isNotEmpty()) vm.connectWithCode(code)
+                }) { Text("Connect") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCodeDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    ui: AgentUiState,
+    vm: AgentViewModel,
+) {
+    val ctx = LocalContext.current
+    var patInput by remember { mutableStateOf("") }
+    var repoInput by remember(ui.dataRepo) { mutableStateOf(ui.dataRepo) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = {
+                        vm.navigate(if (ui.currentChatId != null) AppRoute.Chat else AppRoute.Home)
+                    }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                title = { Text("Settings & About") },
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text("Private Data Repository & GitHub PAT", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Create a fine-grained GitHub Personal Access Token restricted ONLY to your private data repository (${ui.dataRepo}) with Contents: Read and write. It is encrypted with Android Keystore on this device and sent only to your active Colab session over the encrypted tunnel.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text("Saved PAT: ${ui.patMasked}", style = MaterialTheme.typography.labelLarge)
+            OutlinedTextField(
+                value = patInput,
+                onValueChange = { patInput = it },
+                label = { Text("New GitHub PAT (leave blank to keep current)") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = repoInput,
+                onValueChange = { repoInput = it },
+                label = { Text("Private data repo (owner/name)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        vm.savePatAndRepo(patInput, repoInput)
+                        patInput = ""
+                    },
+                    enabled = !ui.repoTesting,
+                ) {
+                    if (ui.repoTesting) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("Save & Verify")
+                    }
+                }
+                if (ui.hasPat) {
+                    OutlinedButton(onClick = { vm.clearPat() }) {
+                        Text("Clear PAT")
+                    }
+                }
+            }
+            if (ui.repoTestStatus != null) {
+                Text(ui.repoTestStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+
+            HorizontalDivider()
+
+            Text("Appearance", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeChoice.entries.forEach { choice ->
+                    if (choice == ui.themeChoice) {
+                        Button(onClick = { vm.setTheme(choice) }) { Text(choice.label) }
+                    } else {
+                        OutlinedButton(onClick = { vm.setTheme(choice) }) { Text(choice.label) }
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
+            Text("Background Keep-Alive", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Allow unrestricted battery usage so Android does not pause the embedded Colab tab when your screen turns off.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = {
+                runCatching {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            }) {
+                Text("Open app battery settings")
+            }
+
+            HorizontalDivider()
+
+            Text("About", style = MaterialTheme.typography.titleMedium)
+            Text("MOTIONSALT Agent", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}, minSdk 26)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Built for mobile workflows with Google Antigravity CLI over Google Colab.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}

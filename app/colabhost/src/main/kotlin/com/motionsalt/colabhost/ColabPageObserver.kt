@@ -165,7 +165,7 @@ object ColabPageObserver {
         """.trimIndent()
         runCatching {
             webView.evaluateJavascript(fallbackJs) { rawResult ->
-                if (rawResult.isNullOrBlank() || rawResult == "null" || rawResult == """") return@evaluateJavascript
+                if (rawResult.isNullOrBlank() || rawResult == "null" || rawResult == "\"\"") return@evaluateJavascript
                 val unquoted = runCatching { org.json.JSONTokener(rawResult).nextValue() as? String }.getOrNull() ?: return@evaluateJavascript
                 val signals = ColabCardAndStatusDetector.parseObserverMessage(unquoted)
                 if (signals.isNotEmpty()) onSignals(signals)

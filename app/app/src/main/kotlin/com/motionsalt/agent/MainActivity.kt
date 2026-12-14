@@ -1,57 +1,165 @@
 package com.motionsalt.agent
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.os.Process
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
-import com.motionsalt.agent.ui.theme.MsaTheme
+import androidx.lifecycle.Lifecycle
+import com.motionsalt.agent.ui.AgentViewModel
+import com.motionsalt.agent.ui.AppRoot
+import com.motionsalt.core.AlertTarget
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
+    private val vm: AgentViewModel by viewModels()
+
+    private var webFileResult: ((Array<Uri>?) -> Unit)? = null
+    private var pendingExportPath: String? = null
+
+    private val webDocumentPicker = activityResultRegistry.register(
+        "colab-documents-${UUID.randomUUID()}",
+        this,
+        ActivityResultContracts.StartActivityForResult(),
+    ) { response ->
+        val finish = webFileResult
+        webFileResult = null
+        val data = response.data
+        val files = if (response.resultCode == Activity.RESULT_OK && data != null) {
+            val clip = data.clipData
+            val all = if (clip != null) {
+                (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+            } else {
+                listOfNotNull(data.data)
+            }
+            all.distinct().filter(::canReadPickerUri).toTypedArray().takeIf { it.isNotEmpty() }
+        } else {
+            null
         }
-        setContent {
-            MsaTheme {
-                BootstrapScreen()
+        finish?.invoke(files)
+    }
+
+    private val chatAttachmentPicker = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (!uris.isNullOrEmpty()) {
+            vm.addAttachments(uris)
+        }
+    }
+
+    private val exportSafLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*"),
+    ) { destUri ->
+        val relPath = pendingExportPath
+        pendingExportPath = null
+        if (destUri != null && relPath != null) {
+            val out = runCatching { contentResolver.openOutputStream(destUri) }.getOrNull()
+            if (out != null) {
+                vm.saveWorkspaceFileToStream(relPath, out) { ok, msg ->
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
-}
 
-@Composable
-private fun BootstrapScreen() {
-    Surface(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("MOTIONSALT Agent", style = MaterialTheme.typography.titleLarge)
-            Text(
-                "Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}, minSdk 26)",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    private val launchColabPicker: (Intent, (Array<Uri>?) -> Unit) -> Boolean = { intent, finish ->
+        if (webFileResult != null || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            false
+        } else {
+            webFileResult = finish
+            try {
+                webDocumentPicker.launch(intent)
+                true
+            } catch (_: ActivityNotFoundException) {
+                webFileResult = null
+                false
+            } catch (_: SecurityException) {
+                webFileResult = null
+                false
+            }
+        }
+    }
+
+    private fun canReadPickerUri(uri: Uri): Boolean {
+        val authority = uri.authority ?: return false
+        return uri.scheme == "content" &&
+            packageManager.resolveContentProvider(authority, 0)?.packageName != packageName &&
+            checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+        vm.colabHost.filePickerLauncher = launchColabPicker
+        enableEdgeToEdge()
+        handleIntent(intent)
+        setContent {
+            AppRoot(
+                vm = vm,
+                onPickAttachments = { chatAttachmentPicker.launch(arrayOf("*/*")) },
+                onOpenLoginUrl = { url ->
+                    runCatching {
+                        CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url))
+                    }.onFailure {
+                        runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }
+                    }
+                },
+                onExportFile = { relPath ->
+                    pendingExportPath = relPath
+                    val suggested = relPath.substringAfterLast('/')
+                    exportSafLauncher.launch(suggested)
+                },
+                onDarkBars = { lightBars ->
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = lightBars
+                        isAppearanceLightNavigationBars = lightBars
+                    }
+                },
             )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    override fun onDestroy() {
+        if (vm.colabHost.filePickerLauncher === launchColabPicker) {
+            vm.colabHost.filePickerLauncher = null
+        }
+        val finish = webFileResult
+        webFileResult = null
+        finish?.invoke(null)
+        super.onDestroy()
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        if (intent == null) return
+        val incoming = intent.dataString
+        if (incoming != null && intent.data?.scheme == "motionsalt-agent") {
+            vm.colabHost.hideBrowser()
+            vm.connectWithCode(incoming)
+            return
+        }
+        val target = AlertTarget.decode(intent.getStringExtra(SessionService.EXTRA_ALERT_TARGET))
+        if (target == AlertTarget.ColabHost) {
+            vm.colabHost.showBrowser()
         }
     }
 }

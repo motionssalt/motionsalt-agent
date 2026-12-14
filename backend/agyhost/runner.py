@@ -102,7 +102,7 @@ def parse_models_output(raw_text: str) -> list[dict[str, str]]:
             continue
         # Handle bullets, table columns, or "model-id  Display Name"
         s = re.sub(r"^[\*\-•]\s*", "", s)
-        parts = re.split(r"\s{2,}|	|\s*\|\s*", s)
+        parts = re.split(r"\s{2,}|\t|\s*\|\s*", s)
         mid = parts[0].strip().split()[0] if parts and parts[0].strip() else ""
         if not mid or mid in seen or not re.match(r"^[A-Za-z0-9._:/-]{3,}$", mid):
             continue
@@ -417,7 +417,12 @@ class AgentSessionManager:
             if models:
                 chat.models = models
                 self.cached_models = models
-            if not chat.current_model and cur_model:
+            if chat.current_model and chat.current_model != cur_model:
+                try:
+                    await acp.set_model(chat.agy_session_id, chat.current_model)
+                except AcpError:
+                    pass
+            elif not chat.current_model and cur_model:
                 chat.current_model = cur_model
         except AcpError as e:
             if e.code == -32000:
@@ -497,7 +502,12 @@ class AgentSessionManager:
             if models:
                 chat.models = models
                 self.cached_models = models
-            if not chat.current_model and cur_model:
+            if chat.current_model and chat.current_model != cur_model:
+                try:
+                    await acp.set_model(chat.agy_session_id, chat.current_model)
+                except AcpError:
+                    pass
+            elif not chat.current_model and cur_model:
                 chat.current_model = cur_model
         except AcpError as e:
             if e.code == -32000:

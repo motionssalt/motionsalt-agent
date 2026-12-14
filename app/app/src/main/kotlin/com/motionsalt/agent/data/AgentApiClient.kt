@@ -1,0 +1,268 @@
+package com.motionsalt.agent.data
+
+import com.motionsalt.core.AgentEvent
+import com.motionsalt.core.AgentEventParser
+import com.motionsalt.core.ChatSummary
+import com.motionsalt.core.ModelInfo
+import com.motionsalt.core.Pairing
+import com.motionsalt.core.ProjectFileEntry
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.io.OutputStream
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+data class SessionInitResult(
+    val signedIn: Boolean,
+    val statusMessage: String,
+    val restoredAuth: Boolean,
+    val models: List<ModelInfo>,
+    val agyVersion: String,
+)
+
+data class OpenChatResult(
+    val chatId: String,
+    val title: String,
+    val model: String,
+    val models: List<ModelInfo>,
+    val events: List<AgentEvent>,
+    val files: List<ProjectFileEntry>,
+)
+
+class ApiException(val statusCode: Int, message: String) : IOException(message)
+
+class AgentApiClient(
+    val pairing: Pairing,
+) {
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .writeTimeout(90, TimeUnit.SECONDS)
+        .pingInterval(15, TimeUnit.SECONDS)
+        .build()
+
+    private val baseUrl = pairing.url.trimEnd('/')
+    private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+
+    private fun reqBuilder(path: String): Request.Builder {
+        return Request.Builder()
+            .url("$baseUrl$path")
+            .header("Authorization", "Bearer ${pairing.token}")
+            .header("Accept", "application/json")
+    }
+
+    private fun execJson(req: Request): JSONObject {
+        http.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                val detail = runCatching {
+                    val o = JSONObject(raw)
+                    o.optString("detail").ifBlank { o.optJSONObject("error")?.optString("message").orEmpty() }
+                }.getOrDefault("")
+                throw ApiException(resp.code, detail.ifBlank { "Request failed (HTTP ${resp.code})" })
+            }
+            return if (raw.isBlank()) JSONObject() else JSONObject(raw)
+        }
+    }
+
+    fun health(): JSONObject {
+        return execJson(reqBuilder("/api/v1/health").get().build())
+    }
+
+    fun initSession(pat: String, accountId: String, dataRepo: String): SessionInitResult {
+        val body = JSONObject()
+            .put("github_pat", pat)
+            .put("account_id", accountId)
+            .put("data_repo", dataRepo)
+            .toString()
+            .toRequestBody(jsonMedia)
+        val res = execJson(reqBuilder("/api/v1/session/init").post(body).build())
+        return SessionInitResult(
+            signedIn = res.optBoolean("signed_in", false),
+            statusMessage = res.optString("status_message"),
+            restoredAuth = res.optBoolean("restored_auth", false),
+            models = parseModels(res.optJSONArray("models")),
+            agyVersion = res.optString("agy_version", "unknown"),
+        )
+    }
+
+    fun startLogin(): String {
+        val res = execJson(reqBuilder("/api/v1/auth/login/start").post("{}".toRequestBody(jsonMedia)).build())
+        return res.getString("url")
+    }
+
+    fun submitLogin(code: String): Pair<Boolean, String?> {
+        val body = JSONObject().put("code", code).toString().toRequestBody(jsonMedia)
+        val res = execJson(reqBuilder("/api/v1/auth/login/submit").post(body).build())
+        val ok = res.optBoolean("ok", false)
+        val err = res.optString("error").takeIf { it.isNotBlank() }
+        return ok to err
+    }
+
+    fun listModels(refresh: Boolean = false): List<ModelInfo> {
+        val res = execJson(reqBuilder("/api/v1/models?refresh=$refresh").get().build())
+        return parseModels(res.optJSONArray("models"))
+    }
+
+    fun listChats(): List<ChatSummary> {
+        val res = execJson(reqBuilder("/api/v1/chats").get().build())
+        val arr = res.optJSONArray("chats") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let {
+                ChatSummary(
+                    id = it.optString("id"),
+                    title = it.optString("title", "Chat"),
+                    createdSec = it.optLong("created", 0L),
+                    updatedSec = it.optLong("updated", 0L),
+                    model = it.optString("model"),
+                    shard = it.optInt("shard", 1),
+                )
+            }
+        }
+    }
+
+    fun createChat(title: String = "New chat", model: String = ""): OpenChatResult {
+        val body = JSONObject().put("title", title).put("model", model).toString().toRequestBody(jsonMedia)
+        val res = execJson(reqBuilder("/api/v1/chats").post(body).build())
+        return parseOpenChat(res)
+    }
+
+    fun openChat(chatId: String): OpenChatResult {
+        val res = execJson(reqBuilder("/api/v1/chats/$chatId/open").post("{}".toRequestBody(jsonMedia)).build())
+        return parseOpenChat(res)
+    }
+
+    fun renameChat(chatId: String, title: String) {
+        val body = JSONObject().put("title", title).toString().toRequestBody(jsonMedia)
+        execJson(reqBuilder("/api/v1/chats/$chatId").patch(body).build())
+    }
+
+    fun deleteChat(chatId: String) {
+        execJson(reqBuilder("/api/v1/chats/$chatId").delete().build())
+    }
+
+    fun setModel(chatId: String, modelId: String) {
+        val body = JSONObject().put("model", modelId).toString().toRequestBody(jsonMedia)
+        execJson(reqBuilder("/api/v1/chats/$chatId/model").post(body).build())
+    }
+
+    fun uploadAttachment(chatId: String, filename: String, bytes: ByteArray, mimeType: String): String {
+        val part = bytes.toRequestBody(mimeType.toMediaType())
+        val multi = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("file", filename, part)
+            .build()
+        val res = execJson(reqBuilder("/api/v1/chats/$chatId/attachments").post(multi).build())
+        return res.optString("name", filename)
+    }
+
+    fun startTurn(chatId: String, text: String, model: String?, attachments: List<String>) {
+        val obj = JSONObject().put("text", text)
+        if (!model.isNullOrBlank()) obj.put("model", model)
+        obj.put("attachments", JSONArray(attachments))
+        execJson(reqBuilder("/api/v1/chats/$chatId/turn").post(obj.toString().toRequestBody(jsonMedia)).build())
+    }
+
+    fun stopTurn(chatId: String) {
+        execJson(reqBuilder("/api/v1/chats/$chatId/stop").post("{}".toRequestBody(jsonMedia)).build())
+    }
+
+    fun answerPermission(chatId: String, reqId: String, optionId: String?, optionName: String) {
+        val obj = JSONObject()
+            .put("id", reqId)
+            .put("option_id", optionId)
+            .put("option_name", optionName)
+        execJson(reqBuilder("/api/v1/chats/$chatId/permission").post(obj.toString().toRequestBody(jsonMedia)).build())
+    }
+
+    fun listFiles(chatId: String): List<ProjectFileEntry> {
+        val res = execJson(reqBuilder("/api/v1/chats/$chatId/files").get().build())
+        return parseFiles(res.optJSONArray("files"))
+    }
+
+    fun downloadFileTo(chatId: String, relPath: String, out: OutputStream) {
+        val encoded = URLEncoder.encode(relPath, "UTF-8")
+        val req = reqBuilder("/api/v1/chats/$chatId/files/download?path=$encoded").get().build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw ApiException(resp.code, "Could not download file (HTTP ${resp.code})")
+            val body = resp.body ?: throw IOException("Empty file response")
+            body.byteStream().use { inp -> inp.copyTo(out) }
+        }
+    }
+
+    fun shutdown() {
+        runCatching {
+            execJson(reqBuilder("/api/v1/session/shutdown").post("{}".toRequestBody(jsonMedia)).build())
+        }
+    }
+
+    fun connectWebSocket(
+        onEvent: (AgentEvent) -> Unit,
+        onClosed: (String?) -> Unit,
+    ): WebSocket {
+        val wsUrl = baseUrl.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") +
+            "/api/v1/ws?token=${URLEncoder.encode(pairing.token, "UTF-8")}"
+        val req = Request.Builder().url(wsUrl).build()
+        return http.newWebSocket(
+            req,
+            object : WebSocketListener() {
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    val obj = runCatching { JSONObject(text) }.getOrNull() ?: return
+                    if (obj.optString("t") == "ping") return
+                    AgentEventParser.parseObject(obj)?.let(onEvent)
+                }
+
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    onClosed(reason.takeIf { it.isNotBlank() })
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    onClosed(t.message ?: "Connection closed")
+                }
+            },
+        )
+    }
+
+    private fun parseOpenChat(res: JSONObject): OpenChatResult {
+        val evArr = res.optJSONArray("events") ?: JSONArray()
+        val evs = (0 until evArr.length()).mapNotNull { i ->
+            evArr.optJSONObject(i)?.let { AgentEventParser.parseObject(it) }
+        }
+        return OpenChatResult(
+            chatId = res.getString("chat_id"),
+            title = res.optString("title", "New chat"),
+            model = res.optString("model"),
+            models = parseModels(res.optJSONArray("models")),
+            events = evs,
+            files = parseFiles(res.optJSONArray("files")),
+        )
+    }
+
+    private fun parseModels(arr: JSONArray?): List<ModelInfo> {
+        if (arr == null) return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let {
+                val id = it.optString("id")
+                if (id.isNotBlank()) ModelInfo(id, it.optString("name", id), it.optString("description")) else null
+            }
+        }
+    }
+
+    private fun parseFiles(arr: JSONArray?): List<ProjectFileEntry> {
+        if (arr == null) return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let {
+                ProjectFileEntry(it.optString("path"), it.optLong("size", 0L))
+            }
+        }
+    }
+}

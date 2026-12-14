@@ -17,9 +17,7 @@ class AgentEventsTest {
             """{"t":"permission","id":"p1","tool_id":"tc1","title":"Allow running pytest?","options":[{"id":"allow","name":"Allow once","kind":"allow_once"}]}""",
             """{"t":"permission_result","id":"p1","option":"allow","name":"Allow once"}""",
             """{"t":"tool_update","id":"tc1","status":"completed","output":"2 passed","exit_code":0}""",
-            """{"t":"tool","id":"tc2","kind":"edit","title":"Edit app.py","status":"completed","files":[{"path":"app.py","diff":"@@ -1 +1 @@
--old
-+new","added":1,"removed":1,"new_file":false}]}""",
+            """{"t":"tool","id":"tc2","kind":"edit","title":"Edit app.py","status":"completed","files":[{"path":"app.py","diff":"@@ -1 +1 @@\n-old\n+new","added":1,"removed":1,"new_file":false}]}""",
             """{"t":"text","text":"All "}""",
             """{"t":"text","text":"fixed."}""",
             """{"t":"error","text":"Transient warning"}""",
@@ -27,7 +25,7 @@ class AgentEventsTest {
         val events = raw.mapNotNull { AgentEventParser.parse(it) }
         val timeline = TimelineReducer.fromEvents(events)
 
-        assertEquals(7, timeline.size)
+        assertEquals(8, timeline.size)
         assertTrue(timeline[0] is TimelineItem.UserBubble)
         assertEquals("Checking repo.", (timeline[1] as TimelineItem.ThoughtBlock).text)
         assertTrue(timeline[2] is TimelineItem.PlanCard)
@@ -41,6 +39,7 @@ class AgentEventsTest {
         assertEquals(1, edit.files.size)
         assertEquals("app.py", edit.files[0].path)
         assertEquals("All fixed.", (timeline[6] as TimelineItem.AssistantBubble).text)
+        assertEquals("Transient warning", (timeline[7] as TimelineItem.ErrorBanner).text)
     }
 
     @Test
