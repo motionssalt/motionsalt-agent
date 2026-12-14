@@ -273,3 +273,11 @@ Intent: implement Part A (A2-A7) systematically, keeping all WebView/scrollback 
   - `ApiKeysKeystoreStorage.kt`: Android Keystore AES-GCM encrypted storage on device + registers every key with `Redaction`.
   - `GitHubDataRepoClient.kt` & `teamkeys.py`: LWW per-provider sync to `team.keys` release (`api_keys.json`) in the private data repo using `.new`/`.prev` atomic asset swap after `requirePrivateTarget`.
   - `ProviderKeyTester.kt`, `/api/v1/providers/test`, `/api/v1/term/keys`, `HomeAndSettingsScreens.kt`: Add/Edit/Delete/Test/Get-key UI with explicit notice that everyone with access to the data repo can use the keys; raw keys redacted from logs and error messages.
+
+## 2026-12-14T12:28:00Z B3 FreeLLMAPI integration
+- Verified locally with Node 22 and `tashfeenahmed/freellmapi` `v0.16.72` (`dc8228cd`):
+  - `npm ci --workspace=shared --workspace=server --include-workspace-root=false && npm run build -w server` compiles in ~8s with `better-sqlite3` and all `.ts` DB migrations included in `server/dist`.
+  - Setting `NODE_ENV=production` triggers automatic DB migrations on boot and requires a 64-hex `ENCRYPTION_KEY` (stored `0600` inside `/tmp/msa-freellm/state/`, outside `workdir`).
+  - `FREEAPI_CONFIG_JSON` avoids writing plaintext provider keys to disk.
+  - Setting `settings['keyless_defaults'] = 'skip'` and pruning `api_keys` outside `providers.ALLOWED_IDS` guarantees no keyless or login-borrowing providers run.
+  - Added `freellm.py`, wired into `colab.py`, `termstate.py`, `server.py`, and `test_part_b_freellm.py` (with Node 22 in `backend-tests.yml`). Fixed `PartBApiKeysTest.kt` `Add key` selector (`onAllNodesWithText(...)[0]`).

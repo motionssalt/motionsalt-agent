@@ -20,6 +20,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Install tmux (terminal persistence tests)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq tmux
       - name: Install dependencies

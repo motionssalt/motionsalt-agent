@@ -288,7 +288,7 @@
   "opencode_round": {
     "status": "in_progress",
     "started_at": "2026-12-14T11:20:30Z",
-    "current_item": "B3",
+    "current_item": "B4",
     "queue": [
       {
         "id": "A1",
@@ -347,8 +347,8 @@
       {
         "id": "B3",
         "title": "FreeLLMAPI inside Colab bound to localhost only, pinned version, API-key providers only, failover CI test",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "freellm.py installs/builds pinned FreeLLMAPI v0.16.72 (commit dc8228cd) on Colab outside workdir, downloads Node 22 if missing, binds strictly to 127.0.0.1 (never exposed via tunnel), passes declarative config in env only (FREEAPI_CONFIG_JSON), sets keyless_defaults=skip and deletes any non-allowed provider rows, and hot-syncs keys via /api/v1/term/keys + team.keys. Failover verified in test_part_b_freellm.py."
       },
       {
         "id": "B4",
@@ -390,6 +390,11 @@
         "t": "2026-12-14T12:20:00Z",
         "decision": "Scope B2 to the 15 pure API-key FreeLLMAPI providers synced via `team.keys` (`api_keys.json`, LWW per provider) with explicit team-sharing notice; keep ~/.gemini untouched on empty account restore until session open.",
         "reason": "Excludes keyless and subscription/app-login borrowing providers by design (matching B3 scope), keeps secrets Android Keystore-encrypted locally and redacted everywhere, and preserves test_term_state_files account isolation invariant."
+      },
+      {
+        "t": "2026-12-14T12:28:00Z",
+        "decision": "Run FreeLLMAPI v0.16.72 in NODE_ENV=production with an ephemeral/0600 ENCRYPTION_KEY under state_dir outside workdir, passing config only via FREEAPI_CONFIG_JSON.",
+        "reason": "FreeLLMAPI runs SQLite migrations automatically only outside NODE_ENV=development and supports in-memory FREEAPI_CONFIG_JSON env injection, avoiding writing plaintext provider keys anywhere on disk."
       }
     ],
     "known_issues": []

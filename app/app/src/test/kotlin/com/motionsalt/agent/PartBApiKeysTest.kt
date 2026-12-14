@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -207,7 +208,7 @@ class PartBApiKeysTest {
         rule.onNodeWithText("Test").performScrollTo().performClick()
         assertEquals("groq", testedId)
 
-        rule.onNodeWithText("Add key").performScrollTo().performClick()
+        rule.onAllNodesWithText("Add key")[0].performScrollTo().performClick()
         rule.onNodeWithText("AIza...").performTextInput("AIzaUnitDialogKey123")
         rule.onNodeWithText("Save").performClick()
         assertEquals("google" to "AIzaUnitDialogKey123", saved)

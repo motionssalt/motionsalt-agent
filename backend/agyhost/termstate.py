@@ -171,5 +171,18 @@ async def open_terminal_session(manager, pat: str, account_id: str, data_repo: s
     manager.term_state = st
     restored = await st.restore()
     await asyncio.to_thread(agentcfg.merge_agy_settings, manager.home_dir, st.run_without_asking)
+    # Load team-shared API keys in memory (never written to workdir) and sync to FreeLLMAPI if running
+    try:
+        from . import teamkeys
+        team_recs = await asyncio.to_thread(teamkeys.load_team_keys, rs)
+        active = teamkeys.active_keys(team_recs)
+        merged_keys = {**active, **getattr(manager, "provider_keys", {})}
+        if merged_keys:
+            manager.provider_keys = merged_keys
+            flm = getattr(manager, "freellm", None)
+            if flm is not None:
+                await asyncio.to_thread(flm.sync_keys, merged_keys)
+    except Exception as exc:  # noqa: BLE001
+        log(f"team.keys load skipped: {type(exc).__name__}", "INFO")
     st.start()
     return {"ok": True, "restored": restored, **st.status()}

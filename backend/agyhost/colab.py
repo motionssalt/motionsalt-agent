@@ -11,7 +11,7 @@ import uuid
 
 import uvicorn
 
-from . import auth, connection, diaglog, pairing_card, selfcheck, statuspanel, tunnel, tunnel_bin
+from . import auth, connection, diaglog, freellm, pairing_card, selfcheck, statuspanel, tunnel, tunnel_bin
 from .runner import AgentSessionManager, ensure_agy_installed
 from .terminal import TerminalManager, agy_terminal_env, default_workdir
 from .server import create_app
@@ -131,6 +131,21 @@ def run(
     stop_event = threading.Event()
     manager._shutdown_cb = stop_event.set
     log = diaglog.attach(diaglog.LogBuffer([token]))
+    flm = freellm.FreeLLMService(
+        state_dir=os.path.join(work_dir, "freellm-state"),
+        log=log.note,
+        add_secret=log.add_secret,
+    )
+    manager.freellm = flm
+    def _prewarm_freellm():
+        try:
+            flm.ensure_built()
+            keys = getattr(manager, "provider_keys", None) or {}
+            if keys and not flm.running:
+                flm.start(keys)
+        except Exception as exc:  # noqa: BLE001
+            log.note(f"FreeLLMAPI background build skipped: {type(exc).__name__}: {exc}", "INFO")
+    threading.Thread(target=_prewarm_freellm, daemon=True, name="msa-freellm-prep").start()
     term = (terminal_factory or _default_terminal)(manager, agy_bin, work_dir)
     manager.terminal = term
     app = create_app(manager, session_token=token, session_id=session_id, log=log, terminal=term)
@@ -356,6 +371,10 @@ def run(
         _push_panel()
     finally:
         stop_event.set()
+        try:
+            flm.stop()
+        except Exception:
+            pass
         if sup:
             try:
                 if not sup.stop():

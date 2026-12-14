@@ -352,10 +352,23 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
                 log.add_secret(val)
                 clean[k] = val
         setattr(manager, "provider_keys", clean)
+        flm = getattr(manager, "freellm", None)
+        if flm is not None:
+            try:
+                await asyncio.to_thread(flm.sync_keys, clean)
+            except Exception as exc:  # noqa: BLE001
+                log.note(f"FreeLLMAPI key sync failed: {type(exc).__name__}: {log.redact(str(exc))}", "ERROR")
         loader = getattr(manager, "on_provider_keys_updated", None)
         if loader is not None:
             await loader(clean)
         return {"ok": True, "count": len(clean)}
+
+    @app.get("/api/v1/freellm/status")
+    async def freellm_status():
+        flm = getattr(manager, "freellm", None)
+        if flm is None:
+            return {"running": False, "providers": sorted(getattr(manager, "provider_keys", {}).keys())}
+        return flm.status()
 
     @app.get("/api/v1/term/persist")
     async def term_persist_status():

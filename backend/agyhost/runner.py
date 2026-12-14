@@ -270,6 +270,9 @@ class AgentSessionManager:
         self._lock = asyncio.Lock()
         self.terminal = None        # TerminalManager, set by colab.run / create_app wiring
         self.term_state = None      # TerminalPersistence, set by /api/v1/term/session
+        self.provider_keys: dict[str, str] = {}
+        self.freellm = None         # FreeLLMService (localhost-only in Colab), optional
+        self.on_provider_keys_updated = None
 
     def env(self) -> dict[str, str]:
         return agentcfg.scrub_env({**os.environ, **agy_env(str(self.home_dir))})
