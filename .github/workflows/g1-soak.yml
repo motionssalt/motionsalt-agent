@@ -12,6 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         keepalive: [5, 120]
+        flow: [idle, app]
     permissions:
       contents: write
     steps:
@@ -23,6 +24,9 @@ jobs:
       - name: Soak
         env:
           KEEPALIVE: ${{ matrix.keepalive }}
+          FLOW: ${{ matrix.flow }}
+          FORCE_CF: "1"
+          DATA_PAT: ${{ secrets.DATA_PAT }}
         run: |
           set +e
           python3 -u scripts/g1_soak.py > "$RUNNER_TEMP/soak.log" 2>&1
@@ -32,4 +36,4 @@ jobs:
         if: always()
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/publish_log_api.py soak-ka${{ matrix.keepalive }}-${{ github.run_id }} "$RUNNER_TEMP/soak.log"
+        run: python3 scripts/publish_log_api.py soak-${{ matrix.flow }}-ka${{ matrix.keepalive }}-${{ github.run_id }} "$RUNNER_TEMP/soak.log"
