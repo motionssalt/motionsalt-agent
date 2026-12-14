@@ -48,8 +48,7 @@ class DiagnosticsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             def opener(port, **kw):
                 return T.Tunnel(f"http://127.0.0.1:{port}", lambda: None, lambda: True, "fake", "Fake", lambda: [])
-            with mock.patch.object(selfcheck, "check_ws", return_value=(False, ["websocket: InvalidStatus: HTTP 400"])), \
-                    mock.patch.object(selfcheck.time, "sleep", lambda s: None):
+            with mock.patch.object(selfcheck, "check_ws_with_retry", return_value=(False, ["websocket: InvalidStatus: HTTP 400"])):
                 cards, _ = _run(Path(d), opener, idle_recheck=0, public_attempts=2, public_delay=0.01)
             self.assertNotIn('data-state="connected"', "".join(cards))
             self.assertIn("not the live terminal connection", cards[-1])
