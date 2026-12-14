@@ -1,0 +1,416 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /opt/hostedtoolcache/Python/3.12.16/x64/bin/python
+cachedir: .pytest_cache
+rootdir: /home/runner/work/motionsalt-agent/motionsalt-agent
+plugins: timeout-2.4.0, anyio-4.16.0
+collecting ... collected 92 items
+
+backend/tests/test_agyhost.py::AgyHostTest::test_colab_run_kills_stale_and_shows_failed_providers_on_error PASSED [  1%]
+backend/tests/test_agyhost.py::AgyHostTest::test_connection_code_and_auth PASSED [  2%]
+backend/tests/test_agyhost.py::AgyHostTest::test_end_to_end_login_save_restore_chat_and_runtime_restart PASSED [  3%]
+backend/tests/test_agyhost.py::AgyHostTest::test_every_endpoint_requires_per_session_token PASSED [  4%]
+backend/tests/test_agyhost.py::AgyHostTest::test_parse_models PASSED     [  5%]
+backend/tests/test_agyhost.py::AgyHostTest::test_safe_extract_rejects_traversal PASSED [  6%]
+backend/tests/test_agyhost.py::AgyHostTest::test_store_round_trip_account_separation_and_safe_replace PASSED [  7%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_any_502_504_from_a_handler_is_rewritten PASSED [  8%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_default_factory_puts_repo_in_url_and_token_in_header PASSED [  9%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_github_failure_is_424_json_never_502_and_hides_pat PASSED [ 10%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_selfcheck_detects_html_error_page PASSED [ 11%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_selfcheck_passes_on_real_app PASSED [ 13%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_signed_out_models_output_is_not_a_model PASSED [ 14%]
+backend/tests/test_g1_backend_errors.py::test_readiness_retries_then_succeeds PASSED [ 15%]
+backend/tests/test_g1_backend_errors.py::test_readiness_gives_up_with_last_problems PASSED [ 16%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_connected_requires_terminal_websocket_check PASSED [ 17%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_connected_shows_checks_log_and_copy_button_without_secrets PASSED [ 18%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_copy_button_present_on_panel PASSED [ 19%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_local_failure_is_reported_before_any_tunnel PASSED [ 20%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_public_failure_card_has_stage_log_and_copy PASSED [ 21%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_snapshot_reports_dead_server_and_tunnel PASSED [ 22%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_websocket_failure_blocks_connected_card PASSED [ 23%]
+backend/tests/test_g2_login.py::test_menu_flow_gets_link_then_signs_in PASSED [ 25%]
+backend/tests/test_g2_login.py::test_rejected_login_subcommand_is_not_what_we_run_first PASSED [ 26%]
+backend/tests/test_g2_login.py::test_fallback_to_login_subcommand_when_menu_missing PASSED [ 27%]
+backend/tests/test_g2_login.py::test_all_strategies_rejected_gives_plain_error PASSED [ 28%]
+backend/tests/test_g2_login.py::test_wrong_code_reports_google_rejection_and_stays_signed_out PASSED [ 29%]
+backend/tests/test_g2_login.py::test_find_url_prefers_osc8_and_rejects_truncated PASSED [ 30%]
+backend/tests/test_g2_login.py::test_menu_with_cloud_project_option_picks_google_account PASSED [ 31%]
+backend/tests/test_g2_login.py::test_menu_parsing_and_keys PASSED        [ 32%]
+backend/tests/test_g2_login.py::test_failure_message_includes_menu_seen PASSED [ 33%]
+backend/tests/test_g2_login.py::test_first_run_model_confirm_screen_is_accepted PASSED [ 34%]
+backend/tests/test_g2_login.py::test_navigation_hints_are_not_errors PASSED [ 35%]
+backend/tests/test_g2_login.py::test_status_works_when_login_subcommand_is_unsupported PASSED [ 36%]
+backend/tests/test_g2_login.py::test_onboarding_wizard_screens_before_menu_are_passed PASSED [ 38%]
+backend/tests/test_g2_login.py::test_setup_screens_after_token_are_finished_before_agy_is_killed PASSED [ 39%]
+backend/tests/test_notebook.py::NotebookValidityTest::test_colab_notebook_is_valid_and_has_launch_cell PASSED [ 40%]
+backend/tests/test_part_a_sync_transfers.py::test_idempotent_input_ack_and_ping_ts PASSED [ 41%]
+backend/tests/test_part_a_sync_transfers.py::test_compressed_incremental_reconnect_does_not_redraw PASSED [ 42%]
+backend/tests/test_part_a_sync_transfers.py::test_resumable_chunked_upload_range_download_and_preview PASSED [ 43%]
+backend/tests/test_part_b_agentcfg.py::test_merge_keeps_other_keys_and_is_idempotent PASSED [ 44%]
+backend/tests/test_part_b_agentcfg.py::test_merge_creates_file_and_survives_corrupt_json PASSED [ 45%]
+backend/tests/test_part_b_agentcfg.py::test_setting_applied_after_credential_restore PASSED [ 46%]
+backend/tests/test_part_b_agentcfg.py::test_argv_only_adds_flag_when_supported PASSED [ 47%]
+backend/tests/test_part_b_agentcfg.py::test_scrub_env_removes_pat_and_provider_keys PASSED [ 48%]
+backend/tests/test_part_b_agentcfg.py::test_backup_workspace_copies_and_prunes PASSED [ 50%]
+backend/tests/test_part_b_agentcfg.py::test_opencode_config_allows_all_and_has_no_key_value PASSED [ 51%]
+backend/tests/test_part_b_agentcfg.py::test_argv_adds_accept_edits_mode_when_supported PASSED [ 52%]
+backend/tests/test_part_b_agentcfg.py::test_fresh_session_with_empty_repo_applies_autorun PASSED [ 53%]
+backend/tests/test_part_b_freellm.py::test_loopback_required_and_non_api_key_providers_filtered PASSED [ 54%]
+backend/tests/test_part_b_freellm.py::test_freellm_real_failover_and_api_key_only_isolation PASSED [ 55%]
+backend/tests/test_part_b_keys.py::test_allowed_providers_exclude_keyless_and_subscription_logins PASSED [ 56%]
+backend/tests/test_part_b_keys.py::test_test_provider_key_http_and_no_secret_in_message PASSED [ 57%]
+backend/tests/test_part_b_keys.py::test_team_keys_merge_lww_and_sync PASSED [ 58%]
+backend/tests/test_part_b_keys.py::test_server_term_keys_route_redacts_secrets_and_filters_unknown PASSED [ 59%]
+backend/tests/test_part_b_opencode.py::test_opencode_config_and_scrubbed_launch PASSED [ 60%]
+backend/tests/test_part_b_opencode.py::test_opencode_real_edits_file_and_runs_command_without_prompt FAILED [ 61%]
+backend/tests/test_part_b_opencode.py::test_server_agent_switcher_routes PASSED [ 63%]
+backend/tests/test_part_b_safety.py::test_release_deletion_refused_without_http_call PASSED [ 64%]
+backend/tests/test_part_b_safety.py::test_no_server_route_deletes_releases PASSED [ 65%]
+backend/tests/test_part_b_safety.py::test_runner_env_scrubs_secrets PASSED [ 66%]
+backend/tests/test_part_b_teamsync.py::test_two_runtimes_lose_nothing PASSED [ 67%]
+backend/tests/test_part_b_teamsync.py::test_simultaneous_same_revision_saves_are_both_kept PASSED [ 68%]
+backend/tests/test_part_b_teamsync.py::test_deletes_propagate_and_edit_beats_delete PASSED [ 69%]
+backend/tests/test_part_b_teamsync.py::test_presence_shows_other_active_people PASSED [ 70%]
+backend/tests/test_term_state_files.py::test_round_trip_credentials_conversations_workdir PASSED [ 71%]
+backend/tests/test_term_state_files.py::test_refreshed_token_is_saved_and_accounts_stay_separate PASSED [ 72%]
+backend/tests/test_term_state_files.py::test_restore_never_overwrites_live_workdir PASSED [ 73%]
+backend/tests/test_term_state_files.py::test_public_repo_refused_and_pat_not_leaked PASSED [ 75%]
+backend/tests/test_term_state_files.py::test_session_route_saves_on_shutdown_and_restores_on_new_runtime FAILED [ 76%]
+backend/tests/test_term_state_files.py::test_files_upload_list_download_and_escape_attempts PASSED [ 77%]
+backend/tests/test_term_state_files.py::test_upload_types_the_path_into_the_running_terminal PASSED [ 78%]
+backend/tests/test_term_state_files.py::test_termfiles_helpers PASSED    [ 79%]
+backend/tests/test_terminal.py::test_input_and_output_roundtrip PASSED   [ 80%]
+backend/tests/test_terminal.py::test_resize_reaches_program PASSED       [ 81%]
+backend/tests/test_terminal.py::test_reconnect_keeps_running_process_and_replays PASSED [ 82%]
+backend/tests/test_terminal.py::test_exit_code_then_fresh_process_on_next_connect PASSED [ 83%]
+backend/tests/test_terminal.py::test_websocket_requires_token PASSED     [ 84%]
+backend/tests/test_terminal.py::test_ring_buffer_limits_replay PASSED    [ 85%]
+backend/tests/test_terminal.py::test_tmux_survives_backend_restart PASSED [ 86%]
+backend/tests/test_tunnel.py::TunnelTests::test_429_cloudflared_only_respects_retry_after_cooldown PASSED [ 88%]
+backend/tests/test_tunnel.py::TunnelTests::test_429_does_not_hammer_cloudflare_in_round_two PASSED [ 89%]
+backend/tests/test_tunnel.py::TunnelTests::test_429_skips_quic_and_reaches_fallback PASSED [ 90%]
+backend/tests/test_tunnel.py::TunnelTests::test_default_chain_has_cloudflared_and_account_free_ssh_fallbacks PASSED [ 91%]
+backend/tests/test_tunnel.py::TunnelTests::test_failure_card_shows_providers_tried_and_redacts_secrets PASSED [ 92%]
+backend/tests/test_tunnel.py::TunnelTests::test_rate_limit_classification_and_retry_after PASSED [ 93%]
+backend/tests/test_tunnel.py::TunnelTests::test_registry_kills_stale_tunnel_processes_on_rerun PASSED [ 94%]
+backend/tests/test_tunnel.py::TunnelTests::test_selfcheck_falls_back_to_public_dns_on_gaierror PASSED [ 95%]
+backend/tests/test_tunnel.py::TunnelTests::test_trycloudflare_uses_public_dns_first_to_avoid_negative_cache PASSED [ 96%]
+backend/tests/test_wallentx_colab.py::test_ensure_agy_installed_wraps_wallentx_va39_with_qemu_on_x86_64 PASSED [ 97%]
+backend/tests/test_wallentx_colab.py::test_ensure_agy_installed_runs_termux_installer_inside_termux PASSED [ 98%]
+backend/tests/test_wallentx_colab.py::test_colab_notebook_valid_and_preinstalls_qemu_and_cross_glibc PASSED [100%]
+
+=================================== FAILURES ===================================
+________ test_opencode_real_edits_file_and_runs_command_without_prompt _________
+
+tmp_path = PosixPath('/tmp/pytest-of-runner/pytest-0/test_opencode_real_edits_file_0')
+
+    def test_opencode_real_edits_file_and_runs_command_without_prompt(tmp_path):
+        """Real pinned opencode v2.5.1 edits a file and runs a shell command against a fake OpenAI model without prompting."""
+        import subprocess
+    
+        seen_auth: list[str] = []
+    
+        class FakeOpenAI(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                return
+    
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                req = json.loads(raw)
+                seen_auth.append(self.headers.get("Authorization", ""))
+                has_tools = bool(req.get("tools"))
+                last_role = (req.get("messages") or [{}])[-1].get("role")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                if has_tools and last_role != "tool":
+                    tcs = [
+                        {
+                            "id": "call_edit_1",
+                            "type": "function",
+                            "function": {
+                                "name": "edit",
+                                "arguments": json.dumps({"path": "target.txt", "oldString": "before", "newString": "after"}),
+                            },
+                        },
+                        {
+                            "id": "call_shell_1",
+                            "type": "function",
+                            "function": {
+                                "name": "shell",
+                                "arguments": json.dumps({"command": "echo SHELL_EXECUTED_OK > shell_marker.txt"}),
+                            },
+                        },
+                    ]
+                    for idx, tc in enumerate(tcs):
+                        c1 = {
+                            "id": "c1", "object": "chat.completion.chunk", "created": int(time.time()), "model": "auto",
+                            "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [{
+                                "index": idx, "id": tc["id"], "type": "function",
+                                "function": {"name": tc["function"]["name"], "arguments": ""},
+                            }]}, "finish_reason": None}],
+                        }
+                        c2 = {
+                            "id": "c1", "object": "chat.completion.chunk", "created": int(time.time()), "model": "auto",
+                            "choices": [{"index": 0, "delta": {"tool_calls": [{
+                                "index": idx, "function": {"arguments": tc["function"]["arguments"]},
+                            }]}, "finish_reason": None}],
+                        }
+                        self.wfile.write(f"data: {json.dumps(c1)}\n\n".encode())
+                        self.wfile.write(f"data: {json.dumps(c2)}\n\n".encode())
+                    self.wfile.write(
+                        f"data: {json.dumps({'id':'c1','object':'chat.completion.chunk','created':int(time.time()),'model':'auto','choices':[{'index':0,'delta':{},'finish_reason':'tool_calls'}]})}\n\n".encode()
+                    )
+                    self.wfile.write(b"data: [DONE]\n\n")
+                else:
+                    ev = {
+                        "id": "c2", "object": "chat.completion.chunk", "created": int(time.time()), "model": "auto",
+                        "choices": [{"index": 0, "delta": {"role": "assistant", "content": "DONE_OK"}, "finish_reason": None}],
+                    }
+                    self.wfile.write(f"data: {json.dumps(ev)}\n\n".encode())
+                    self.wfile.write(
+                        f"data: {json.dumps({'id':'c2','object':'chat.completion.chunk','created':int(time.time()),'model':'auto','choices':[{'index':0,'delta':{},'finish_reason':'stop'}]})}\n\n".encode()
+                    )
+                    self.wfile.write(b"data: [DONE]\n\n")
+    
+        srv = HTTPServer(("127.0.0.1", 0), FakeOpenAI)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+>           oc_bin = opencode.ensure_opencode_installed()
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+backend/tests/test_part_b_opencode.py:163: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+backend/agyhost/opencode.py:87: in ensure_opencode_installed
+    r = subprocess.run([str(dest), "--version"], capture_output=True, text=True, timeout=20)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/subprocess.py:548: in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/subprocess.py:1026: in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <Popen: returncode: 255 args: ['/tmp/msa-opencode/opencode', '--version']>
+args = ['/tmp/msa-opencode/opencode', '--version']
+executable = b'/tmp/msa-opencode/opencode', preexec_fn = None, close_fds = True
+pass_fds = (), cwd = None, env = None, startupinfo = None, creationflags = 0
+shell = False, p2cread = -1, p2cwrite = -1, c2pread = 17, c2pwrite = 19
+errread = 20, errwrite = 24, restore_signals = True, gid = None, gids = None
+uid = None, umask = -1, start_new_session = False, process_group = -1
+
+    def _execute_child(self, args, executable, preexec_fn, close_fds,
+                       pass_fds, cwd, env,
+                       startupinfo, creationflags, shell,
+                       p2cread, p2cwrite,
+                       c2pread, c2pwrite,
+                       errread, errwrite,
+                       restore_signals,
+                       gid, gids, uid, umask,
+                       start_new_session, process_group):
+        """Execute program (POSIX version)"""
+    
+        if isinstance(args, (str, bytes)):
+            args = [args]
+        elif isinstance(args, os.PathLike):
+            if shell:
+                raise TypeError('path-like args is not allowed when '
+                                'shell is true')
+            args = [args]
+        else:
+            args = list(args)
+    
+        if shell:
+            # On Android the default shell is at '/system/bin/sh'.
+            unix_shell = ('/system/bin/sh' if
+                      hasattr(sys, 'getandroidapilevel') else '/bin/sh')
+            args = [unix_shell, "-c"] + args
+            if executable:
+                args[0] = executable
+    
+        if executable is None:
+            executable = args[0]
+    
+        sys.audit("subprocess.Popen", executable, args, cwd, env)
+    
+        if (_USE_POSIX_SPAWN
+                and os.path.dirname(executable)
+                and preexec_fn is None
+                and not close_fds
+                and not pass_fds
+                and cwd is None
+                and (p2cread == -1 or p2cread > 2)
+                and (c2pwrite == -1 or c2pwrite > 2)
+                and (errwrite == -1 or errwrite > 2)
+                and not start_new_session
+                and process_group == -1
+                and gid is None
+                and gids is None
+                and uid is None
+                and umask < 0):
+            self._posix_spawn(args, executable, env, restore_signals,
+                              p2cread, p2cwrite,
+                              c2pread, c2pwrite,
+                              errread, errwrite)
+            return
+    
+        orig_executable = executable
+    
+        # For transferring possible exec failure from child to parent.
+        # Data format: "exception name:hex errno:description"
+        # Pickle is not used; it is complex and involves memory allocation.
+        errpipe_read, errpipe_write = os.pipe()
+        # errpipe_write must not be in the standard io 0, 1, or 2 fd range.
+        low_fds_to_close = []
+        while errpipe_write < 3:
+            low_fds_to_close.append(errpipe_write)
+            errpipe_write = os.dup(errpipe_write)
+        for low_fd in low_fds_to_close:
+            os.close(low_fd)
+        try:
+            try:
+                # We must avoid complex work that could involve
+                # malloc or free in the child process to avoid
+                # potential deadlocks, thus we do all this here.
+                # and pass it to fork_exec()
+    
+                if env is not None:
+                    env_list = []
+                    for k, v in env.items():
+                        k = os.fsencode(k)
+                        if b'=' in k:
+                            raise ValueError("illegal environment variable name")
+                        env_list.append(k + b'=' + os.fsencode(v))
+                else:
+                    env_list = None  # Use execv instead of execve.
+                executable = os.fsencode(executable)
+                if os.path.dirname(executable):
+                    executable_list = (executable,)
+                else:
+                    # This matches the behavior of os._execvpe().
+                    executable_list = tuple(
+                        os.path.join(os.fsencode(dir), executable)
+                        for dir in os.get_exec_path(env))
+                fds_to_keep = set(pass_fds)
+                fds_to_keep.add(errpipe_write)
+                self.pid = _fork_exec(
+                        args, executable_list,
+                        close_fds, tuple(sorted(map(int, fds_to_keep))),
+                        cwd, env_list,
+                        p2cread, p2cwrite, c2pread, c2pwrite,
+                        errread, errwrite,
+                        errpipe_read, errpipe_write,
+                        restore_signals, start_new_session,
+                        process_group, gid, gids, uid, umask,
+                        preexec_fn, _USE_VFORK)
+                self._child_created = True
+            finally:
+                # be sure the FD is closed no matter what
+                os.close(errpipe_write)
+    
+            self._close_pipe_fds(p2cread, p2cwrite,
+                                 c2pread, c2pwrite,
+                                 errread, errwrite)
+    
+            # Wait for exec to fail or succeed; possibly raising an
+            # exception (limited in size)
+            errpipe_data = bytearray()
+            while True:
+                part = os.read(errpipe_read, 50000)
+                errpipe_data += part
+                if not part or len(errpipe_data) > 50000:
+                    break
+        finally:
+            # be sure the FD is closed no matter what
+            os.close(errpipe_read)
+    
+        if errpipe_data:
+            try:
+                pid, sts = os.waitpid(self.pid, 0)
+                if pid == self.pid:
+                    self._handle_exitstatus(sts)
+                else:
+                    self.returncode = sys.maxsize
+            except ChildProcessError:
+                pass
+    
+            try:
+                exception_name, hex_errno, err_msg = (
+                        errpipe_data.split(b':', 2))
+                # The encoding here should match the encoding
+                # written in by the subprocess implementations
+                # like _posixsubprocess
+                err_msg = err_msg.decode()
+            except ValueError:
+                exception_name = b'SubprocessError'
+                hex_errno = b'0'
+                err_msg = 'Bad exception data from child: {!r}'.format(
+                              bytes(errpipe_data))
+            child_exception_type = getattr(
+                    builtins, exception_name.decode('ascii'),
+                    SubprocessError)
+            if issubclass(child_exception_type, OSError) and hex_errno:
+                errno_num = int(hex_errno, 16)
+                if err_msg == "noexec:chdir":
+                    err_msg = ""
+                    # The error must be from chdir(cwd).
+                    err_filename = cwd
+                elif err_msg == "noexec":
+                    err_msg = ""
+                    err_filename = None
+                else:
+                    err_filename = orig_executable
+                if errno_num != 0:
+                    err_msg = os.strerror(errno_num)
+                if err_filename is not None:
+>                   raise child_exception_type(errno_num, err_msg, err_filename)
+E                   OSError: [Errno 26] Text file busy: '/tmp/msa-opencode/opencode'
+
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/subprocess.py:1955: OSError
+_______ test_session_route_saves_on_shutdown_and_restores_on_new_runtime _______
+
+tmp_path = PosixPath('/tmp/pytest-of-runner/pytest-0/test_session_route_saves_on_sh0')
+
+    def test_session_route_saves_on_shutdown_and_restores_on_new_runtime(tmp_path):
+        rs = FakeGitHubStore()
+        c, mgr, tm = _client(tmp_path / "r1", rs)
+        (tmp_path / "r1").mkdir(exist_ok=True)
+        with c:
+            r = c.post("/api/v1/term/session", headers=H, json={"github_pat": PAT, "account_id": "victor", "data_repo": "motionssalt/motionsalt-agent-data"})
+>           assert r.status_code == 200 and r.json()["restored"] == {"auth": 0, "conv": 0, "work": 0}
+E           assert (400 == 200)
+E            +  where 400 = <Response [400 Bad Request]>.status_code
+
+backend/tests/test_term_state_files.py:153: AssertionError
+=============================== warnings summary ===============================
+../../../../../opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+backend/tests/test_agyhost.py::AgyHostTest::test_colab_run_kills_stale_and_shows_failed_providers_on_error
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/websockets/legacy/__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
+    warnings.warn(  # deprecated in 14.0 - 2024-11-09
+
+backend/tests/test_agyhost.py::AgyHostTest::test_colab_run_kills_stale_and_shows_failed_providers_on_error
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/uvicorn/protocols/websockets/websockets_impl.py:41: UvicornDeprecationWarning: The `websockets` implementation is deprecated, and `--ws websockets` will point at the `websockets-sansio` implementation in a future release. Use `--ws websockets-sansio` or `--ws auto` to switch now.
+    warnings.warn(
+
+backend/tests/test_agyhost.py: 2 warnings
+backend/tests/test_g2_login.py: 12 warnings
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/pty.py:95: DeprecationWarning: This process (pid=2676) is multi-threaded, use of forkpty() may lead to deadlocks in the child.
+    pid, fd = os.forkpty()
+
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_connected_requires_terminal_websocket_check
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_connected_shows_checks_log_and_copy_button_without_secrets
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/websockets/legacy/server.py:1168: DeprecationWarning: remove second argument of ws_handler
+    warnings.warn("remove second argument of ws_handler", DeprecationWarning)
+
+backend/tests/test_wallentx_colab.py::test_ensure_agy_installed_wraps_wallentx_va39_with_qemu_on_x86_64
+  /home/runner/work/motionsalt-agent/motionsalt-agent/backend/agyhost/runner.py:80: DeprecationWarning: Python 3.14 will, by default, filter extracted tar archives and reject files or modify their metadata. Use the filter argument to control this behavior.
+    tf.extractall(extract_dir)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED backend/tests/test_part_b_opencode.py::test_opencode_real_edits_file_and_runs_command_without_prompt - OSError: [Errno 26] Text file busy: '/tmp/msa-opencode/opencode'
+FAILED backend/tests/test_term_state_files.py::test_session_route_saves_on_shutdown_and_restores_on_new_runtime - assert (400 == 200)
+ +  where 400 = <Response [400 Bad Request]>.status_code
+============= 2 failed, 90 passed, 20 warnings in 60.73s (0:01:00) =============
