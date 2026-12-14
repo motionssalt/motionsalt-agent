@@ -1,0 +1,36 @@
+name: Tunnel Smoke Test
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'backend/agyhost/tunnel*.py'
+      - 'backend/agyhost/colab.py'
+      - 'backend/agyhost/pairing_card.py'
+      - 'backend/agyhost/supervisor.py'
+      - 'scripts/tunnel_smoke.py'
+      - '.github/workflows/tunnel-smoke.yml'
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Run real tunnel smoke test
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          python3 scripts/tunnel_smoke.py 2>&1 | tee "$RUNNER_TEMP/tunnel-smoke.log" || status=$?
+          status=${status:-0}
+          bash scripts/ci_publish_log.sh "tunnel-smoke-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/tunnel-smoke.log" || true
+          exit $status

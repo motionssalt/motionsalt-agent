@@ -1,11 +1,13 @@
-# Adapted from motionssalt/MotionSalt-Upscaler backend/msu (copied, SSH relay providers removed).
+# Adapted from motionssalt/MotionSalt-Upscaler backend/msu.
 """Account-free tunnel strategy chain, startup reachability proof.
 
-Order (no user choice): cloudflared http2 (IPv4), cloudflared quic, then SSH based services.
-Each attempt has bounded waits; each announced address must answer ``GET /api/v1/health`` with
-HTTP 401 (our auth) before it counts as connected. Output of child programs is captured, bounded
-and redacted; the session token and connection code never reach diagnostics.
+Order (no user choice): cloudflared http2 (IPv4), cloudflared quic, then SSH based fallbacks
+(Pinggy, localhost.run). Each attempt has bounded waits; each announced address must answer
+``GET /api/v1/health`` with HTTP 401 (our auth) before it counts as connected. Output of child
+programs is captured, bounded and redacted; the session token and connection code never reach
+diagnostics.
 """
+
 import http.client
 import json
 import os
@@ -28,7 +30,7 @@ from pathlib import Path
 
 from .tunnel_diag import (BINARY_INVALID, NETWORK_BLOCKED, RATE_LIMITED, UDP_QUIC_BLOCKED, UNKNOWN,
                           URL_UNREACHABLE, NO_URL_TIMEOUT, Attempt, Redactor, RingBuffer, TunnelFailure,
-                          classify)
+                          classify, parse_retry_after)
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07")
 _UA = "MotionSalt-Agent/1 (reachability)"
@@ -37,9 +39,11 @@ _UA = "MotionSalt-Agent/1 (reachability)"
 class Timeouts:
     """All waits in one place so tests can shrink them."""
 
-    def __init__(self, url=25, reach=60, total=270, backoff_base=2.0, backoff_cap=12.0, rounds=2):
+    def __init__(self, url=25, reach=60, total=270, backoff_base=2.0, backoff_cap=12.0,
+                 rounds=2, rate_limit_cooldown=60.0):
         self.url, self.reach, self.total = url, reach, total
         self.backoff_base, self.backoff_cap, self.rounds = backoff_base, backoff_cap, rounds
+        self.rate_limit_cooldown = rate_limit_cooldown
 
 
 class Tunnel:
@@ -81,20 +85,34 @@ def _cloudflared(binary, protocol, ipv4):
 
 
 def default_chain(binary):
-    """The automatic provider order (cloudflared only: no SSH relay providers in this app). `binary` may be None (cloudflared is then unavailable)."""
+    """The automatic provider order: cloudflared HTTP/2, cloudflared QUIC, Pinggy, localhost.run.
+
+    `binary` may be None (cloudflared is then unavailable; SSH fallbacks still run).
+    """
     return [
         Strategy("cloudflared-http2", "cloudflared", "Cloudflare (HTTP/2)",
                  _cloudflared(binary, "http2", True), _CF_URL, wait=25, binary=binary or ""),
         Strategy("cloudflared-quic", "cloudflared", "Cloudflare (QUIC)",
                  _cloudflared(binary, "quic", False), _CF_URL, wait=25, binary=binary or ""),
+        Strategy("pinggy", "pinggy", "Pinggy",
+                 lambda port: ["ssh", *_SSH_OPTS, "-p", "443", f"-R0:127.0.0.1:{port}", "free@a.pinggy.io"],
+                 r"https://[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:pinggy-free\.link|free\.pinggy\.(?:link|net))\b",
+                 wait=25, stdin=True, reject_hosts=()),
+        Strategy("localhost.run", "localhost.run", "localhost.run",
+                 lambda port: ["ssh", *_SSH_OPTS, "-R", f"80:127.0.0.1:{port}", "nokey@localhost.run"],
+                 r"https://[a-z0-9]+(?:\.[a-z0-9-]+)*\.lhr\.life\b", wait=25, stdin=True, reject_hosts=()),
     ]
 
 
 def optional_strategies():
-    return []
+    """Providers verified by smoke tests but omitted from default_chain (Serveo needs publickey/interstitial)."""
+    return [Strategy("serveo", "serveo", "Serveo",
+                     lambda port: ["ssh", *_SSH_OPTS, "-R", f"80:127.0.0.1:{port}", "serveo.net"],
+                     r"https://[a-z0-9-]+\.serveousercontent\.com\b", wait=25, stdin=True, reject_hosts=())]
 
 
 # --- process registry: never leave zombies across cell re-runs ----------------------------------
+
 
 def _cmdline(pid):
     try:
@@ -104,11 +122,7 @@ def _cmdline(pid):
 
 
 def _cmdline_settled(pid, tries=5, gap=0.03):
-    """Like _cmdline, but a live process whose command line reads empty for a moment is re-read.
-
-    Right after a process starts (or while it is exiting) /proc/<pid>/cmdline can briefly be empty;
-    skipping such a process would leave it running forever (observed in ~5% of rapid test runs).
-    """
+    """Like _cmdline, but re-read briefly if /proc/<pid>/cmdline is momentarily empty."""
     for n in range(tries):
         line = _cmdline(pid)
         if line or not Path(f"/proc/{pid}").exists():
@@ -122,7 +136,7 @@ class Registry:
     """Remembers tunnel child processes in a small file so a re-run can stop old ones."""
 
     def __init__(self, state_dir):
-        self.path = Path(state_dir) / ".msu-tunnel-procs.json"
+        self.path = Path(state_dir) / ".msa-tunnel-procs.json"
         self.lock = threading.Lock()
 
     def _read(self):
@@ -190,6 +204,7 @@ def kill_leftovers(state_dir, log=lambda *_: None):
 
 # --- a running child ------------------------------------------------------------------------
 
+
 class _Child:
     def __init__(self, strategy, port, redact, registry):
         self.strategy, self.registry = strategy, registry
@@ -205,13 +220,12 @@ class _Child:
         self.pid = self.proc.pid
         if registry:
             registry.add(self.pid, os.path.basename(cmd[0]))
-        threading.Thread(target=self._drain, daemon=True, name="msu-tunnel-drain").start()
+        threading.Thread(target=self._drain, daemon=True, name="msa-tunnel-drain").start()
 
     def _drain(self):
         try:
             for raw in iter(self.proc.stdout.readline, b""):
                 if self.verified.is_set():
-                    # keep the last lines for the black box; no URL parsing or updates
                     self.live.append(self.redact(_ANSI.sub("", raw[:400].decode("utf-8", "replace")).rstrip()))
                     continue
                 line = _ANSI.sub("", raw.decode("utf-8", "replace")).rstrip()
@@ -253,6 +267,7 @@ class _Child:
 
 # --- reachability proof ---------------------------------------------------------------------
 
+
 def _public_dns(host, timeout=3):
     """A records via 1.1.1.1 / 8.8.8.8 (UDP), independent of the local resolver and its caches."""
     qname = b"".join(bytes([len(p)]) + p.encode("ascii") for p in host.split("."))
@@ -271,7 +286,7 @@ def _public_dns(host, timeout=3):
             continue
         pos, ips = 12, []
         try:
-            for _ in range(struct.unpack(">H", data[4:6])[0]):  # skip the question section
+            for _ in range(struct.unpack(">H", data[4:6])[0]):
                 while data[pos]:
                     pos += data[pos] + 1
                 pos += 5
@@ -295,12 +310,7 @@ def _public_dns(host, timeout=3):
 
 
 def _get(url, timeout, headers=None):
-    """GET `url` (no credentials unless `headers` has them). Returns (status, body_text, route). Raises OSError.
-
-    Route "system" uses the normal resolver. If the name does not resolve (new quick-tunnel names are
-    often not visible yet or negatively cached) a second route resolves through public DNS and connects
-    to the IP directly with the right SNI and Host header.
-    """
+    """GET `url` (no credentials unless `headers` has them). Returns (status, body_text, route)."""
     parts = urllib.parse.urlsplit(url)
     path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
     hdrs = {"User-Agent": _UA, "Accept": "application/json", **(headers or {})}
@@ -352,7 +362,7 @@ def check_public(url, *, timeout=60, alive=lambda: True, sleep=time.sleep, clock
             status, body, route = get(url.rstrip("/") + "/api/v1/health", request_timeout)
             if is_our_401(status, body):
                 return True, f"reachable via {route}"
-            last = f"HTTP {status} from the address, but not from MotionSalt"
+            last = f"HTTP {status} from the address, but not from MOTIONSALT Agent"
             if status in (502, 503, 504, 530):
                 last = f"HTTP {status} (the tunnel is not connected to the server yet)"
         except OSError as exc:
@@ -367,6 +377,7 @@ def check_public(url, *, timeout=60, alive=lambda: True, sleep=time.sleep, clock
 
 # --- strategy chain -------------------------------------------------------------------------
 
+
 class _AttemptFailed(Exception):
     def __init__(self, attempt):
         super().__init__(attempt.kind)
@@ -377,7 +388,7 @@ def _attempt(strategy, port, *, redact, registry, timeouts, verify, clock, on_st
     t0 = clock()
     try:
         child = _Child(strategy, port, redact, registry)
-    except OSError as exc:  # the program could not even be started
+    except OSError as exc:
         raise _AttemptFailed(Attempt(strategy.provider, strategy.label, BINARY_INVALID,
                                      redact(f"{strategy.provider}: {exc}"), clock() - t0))
     try:
@@ -389,7 +400,7 @@ def _attempt(strategy, port, *, redact, registry, timeouts, verify, clock, on_st
                 break
             except queue.Empty:
                 if not child.alive():
-                    time.sleep(0.3)  # let the reader take the last lines
+                    time.sleep(0.3)
                     break
         if url is None and not child.urls.empty():
             url = child.urls.get_nowait()
@@ -413,7 +424,7 @@ def _attempt(strategy, port, *, redact, registry, timeouts, verify, clock, on_st
                         lambda: owner.ring.tail(12))
         tunnel.live_tail = lambda: list(owner.live) or owner.ring.tail(20)
         tunnel.exit_code = owner.proc.poll
-        child = None  # ownership moves to the Tunnel (the finally block must not close it)
+        child = None
         return tunnel
     finally:
         if child:
@@ -434,20 +445,25 @@ def open_tunnel(port, *, binary=None, binary_error=None, strategies=None, timeou
                 sleep=time.sleep, clock=time.monotonic, rng=random.random, have_ssh=None):
     """Run the whole chain; return a Tunnel or raise TunnelFailure with every attempt recorded.
 
-    `binary_error` marks cloudflared as unavailable without stopping the SSH based fallbacks. After a
-    Cloudflare rate limit the second cloudflared protocol is skipped (same quick-tunnel API request).
+    `binary_error` marks cloudflared as unavailable without stopping the SSH based fallbacks.
+    After a Cloudflare rate limit (429 / 1015), the second cloudflared protocol is skipped and
+    Cloudflare is cooled down across rounds (respecting Retry-After / rate_limit_cooldown) instead
+    of hammering the endpoint.
     """
     timeouts = timeouts or Timeouts()
     redact = redact or Redactor()
     chain = strategies if strategies is not None else default_chain(binary)
     ssh_ok = shutil.which("ssh") is not None if have_ssh is None else have_ssh
+    has_usable_fallback = any((s.provider != "cloudflared") and (not s.stdin or ssh_ok) for s in chain)
     deadline = clock() + timeouts.total
     attempts, n_done = [], 0
     planned = max(1, len(chain) * timeouts.rounds)
+    cf_retry_at = 0.0
     for rnd in range(timeouts.rounds):
         skip_cf = False
         for strat in chain:
-            if clock() >= deadline:
+            now = clock()
+            if now >= deadline:
                 break
             if strat.provider == "cloudflared":
                 if binary_error or not strat.binary:
@@ -458,6 +474,15 @@ def open_tunnel(port, *, binary=None, binary_error=None, strategies=None, timeou
                 if skip_cf:
                     log(f"Skipping {strat.label}: Cloudflare already refused the request this round.")
                     continue
+                if now < cf_retry_at:
+                    if has_usable_fallback or cf_retry_at >= deadline:
+                        log(f"Skipping {strat.label}: Cloudflare rate-limited; cooling down without hammering.")
+                        continue
+                    wait_s = cf_retry_at - now
+                    log(f"Waiting {wait_s:.1f}s for Cloudflare rate-limit cooldown before retrying {strat.label}...")
+                    sleep(wait_s)
+                    if clock() >= deadline:
+                        break
             elif strat.stdin and not ssh_ok:
                 attempts.append(Attempt(strat.provider, strat.label, BINARY_INVALID, "ssh is not installed", 0.0))
                 continue
@@ -476,11 +501,14 @@ def open_tunnel(port, *, binary=None, binary_error=None, strategies=None, timeou
                 attempts.append(a)
                 log(f"{strat.label} failed ({a.kind}): {(a.detail.splitlines() or [''])[-1][:140]}")
                 on_status({"phase": "attempt_failed", "provider": strat.label, "kind": a.kind,
-                           "attempt": min(n_done, planned), "of": planned})
-                if strat.provider == "cloudflared" and (
-                        a.kind in (RATE_LIMITED, BINARY_INVALID)
-                        or (a.kind == NETWORK_BLOCKED and "quick tunnel" in a.detail.lower())):
-                    skip_cf = True
+                           "attempt": min(n_done, planned), "of": planned, "detail": a.detail})
+                if strat.provider == "cloudflared":
+                    if a.kind == RATE_LIMITED:
+                        skip_cf = True
+                        cooldown = max(timeouts.rate_limit_cooldown, parse_retry_after(a.detail))
+                        cf_retry_at = max(cf_retry_at, clock() + cooldown)
+                    elif a.kind == BINARY_INVALID or (a.kind == NETWORK_BLOCKED and "quick tunnel" in a.detail.lower()):
+                        skip_cf = True
             pause = min(timeouts.backoff_cap, timeouts.backoff_base * 2 ** (n_done - 1)) * (0.75 + 0.5 * rng())
             if clock() + pause < deadline:
                 sleep(pause)

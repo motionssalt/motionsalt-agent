@@ -1,9 +1,10 @@
-# Adapted from motionssalt/MotionSalt-Upscaler backend/msu (copied, SSH relay providers removed).
+# Adapted from motionssalt/MotionSalt-Upscaler backend/msu.
 """Tunnel diagnostics: output redaction, failure classification and network probes.
 
 Everything here is bounded in time and size, and never contains the session token or a
 connection code (they are replaced before text is stored or shown).
 """
+
 import concurrent.futures
 import re
 import socket
@@ -18,6 +19,7 @@ BINARY_INVALID = "binary_invalid"
 NO_URL_TIMEOUT = "no_url_timeout"
 URL_UNREACHABLE = "url_unreachable"
 UNKNOWN = "unknown"
+
 KINDS = (RATE_LIMITED, NETWORK_BLOCKED, UDP_QUIC_BLOCKED, BINARY_INVALID, NO_URL_TIMEOUT,
          URL_UNREACHABLE, UNKNOWN)
 
@@ -54,6 +56,7 @@ _BINARY = re.compile(r"exec format error|cannot execute binary|bad cpu type|"
                      r"(cloudflared|/content/\S+): no such file or directory|"
                      r"syntax error near unexpected|not a valid (elf|executable)|text file busy", re.I)
 _RATE = re.compile(r"\b1015\b|\b429\b|too many requests|rate.?limit|"
+                   r"tunnelstore request failed|"
                    r"failed to unmarshal quick tunnel|invalid character 'e' looking for beginning|"
                    r"error code: 10\d\d|quick tunnels? (are )?(temporarily )?disabled", re.I)
 _QUIC = re.compile(r"failed to dial (to edge )?with quic|failed to dial a quic connection|"
@@ -66,14 +69,24 @@ _NET = re.compile(r"failed to request quick tunnel|no such host|could not resolv
                   r"context deadline exceeded|connect: .*unreachable|dial tcp|"
                   r"connection closed by|kex_exchange_identification|banner exchange|"
                   r"operation timed out|unable to resolve|get(addr)?info", re.I)
+_RETRY_AFTER = re.compile(r"retry[-_\s]?after[:=\s]+(\d+(?:\.\d+)?)", re.I)
+
+
+def parse_retry_after(text):
+    """Extract Retry-After seconds from error text if present, else 0.0."""
+    m = _RETRY_AFTER.search(text or "")
+    if not m:
+        return 0.0
+    try:
+        return max(0.0, float(m.group(1)))
+    except ValueError:
+        return 0.0
 
 
 def classify(text, *, exit_code=None, timed_out=False, announced=False, probe_failed=False):
     """Return one of KINDS for a failed attempt, from its (already redacted) output."""
     text = text or ""
     if announced and probe_failed:
-        # The provider printed an address but the server was never reachable through it; the
-        # output may still say why (QUIC blocked after the banner, rate limit on the edge).
         if _QUIC.search(text):
             return UDP_QUIC_BLOCKED
         return URL_UNREACHABLE
@@ -135,6 +148,7 @@ class TunnelFailure(RuntimeError):
 
 
 # --- network probes -------------------------------------------------------------------------
+
 
 def _dns(host):
     t = time.monotonic()

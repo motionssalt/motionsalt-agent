@@ -67,3 +67,16 @@ Decision: drive agy through **ACP** (structured tool_call/tool_call_update, sess
 - **Android Build, Tests & Release** (`49189974723` on `b56faa5`): `:core:test`, `:colabhost:testDebugUnitTest`, `:app:testDebugUnitTest` (including `AppResourcesAndColabHostTest` and `ProtocolTest.colabNotebookExistsIsValidAndHasLaunchCell`), `:app:assembleRelease`, and `apksigner` verification all passed.
 - **Release**: `app-v1.0.9` (`https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.9`) published with `arm64-v8a`, `armeabi-v7a`, `universal`, and `x86_64` APKs.
 - **Live Colab notebook check in mobile Chromium**: verified `https://colab.research.google.com/github/motionssalt/motionsalt-agent/blob/main/notebooks/MotionSalt_Agent_App.ipynb` renders `cells: 1`, `playButtons: 1`, `formView: 1`. (Signed-in Colab on a physical phone still requires Victor to verify on-device.)
+
+## 2026-12-14T01:27:41Z Fix Round 1 - F1: Tunnel fails to open (429 / missing fallbacks / stale processes)
+- **Root cause comparison against `MotionSalt-Upscaler` (read-only)**:
+  1. `backend/agyhost/tunnel.py` was copied from `MotionSalt-Upscaler/backend/msu/tunnel.py` with all account-free SSH fallback providers (`pinggy`, `localhost.run`) explicitly removed (`copied, SSH relay providers removed`). When Colab's shared IP hit Cloudflare's 429 rate limit (`quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed`), `motionsalt-agent` had zero fallbacks whereas `MotionSalt-Upscaler` immediately skipped `cloudflared-quic` and fell back to `Pinggy` (`free@a.pinggy.io` on port 443) and `localhost.run` (`nokey@localhost.run`).
+  2. `open_tunnel()` reset `skip_cf = False` on each round, causing Round 2 to re-hammer `api.trycloudflare.com` ~2s after a 429 instead of cooling down.
+  3. `backend/agyhost/colab.py` never called `registry.kill_stale()` before starting, leaving orphaned tunnel processes across cell re-runs, and discarded `exc.attempts` instead of showing each provider tried and why it failed on the card.
+  4. `colab.py` lacked `Supervisor` restart when an active tunnel process exits mid-session (important for Pinggy's 60-minute limit / localhost.run domain rotation).
+- **Fix applied**:
+  - Restored `pinggy` and `localhost.run` in `default_chain()` (keeping `serveo` in `optional_strategies()` only, matching Upscaler).
+  - Added cross-round `cf_retry_at` cooldown in `open_tunnel()` (`Timeouts.rate_limit_cooldown = 60.0` + `parse_retry_after()`) and `tunnelstore request failed` matching in `tunnel_diag._RATE` so 429 never hammers Cloudflare.
+  - Added `registry.kill_stale()` on startup + `kill_leftovers()` on teardown in `colab.py`, plus `supervisor.py` to reopen dead tunnels passively.
+  - Updated `pairing_card.failure_card()` and `colab.py` to display every attempted provider, failure kind, duration, reason, and network probe (all redacted via `Redactor([token])`).
+  - Added `backend/tests/test_tunnel.py`, expanded `backend/tests/test_agyhost.py` (all-endpoints token auth + `colab.run` failure card/stale kill), and added `scripts/tunnel_smoke.py` + `.github/workflows/tunnel-smoke.yml`.

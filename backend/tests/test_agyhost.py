@@ -397,5 +397,93 @@ class AgyHostTest(unittest.TestCase):
                 self.assertEqual(client2.get("/api/v1/chats", headers=hdr).json()["chats"], [])
 
 
-    if __name__ == "__main__":
+    
+    def test_every_endpoint_requires_per_session_token(self):
+        from fastapi.testclient import TestClient
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            fake_agy = d / "agy"
+            _make_fake_agy(fake_agy)
+            mgr = AgentSessionManager(
+                agy_bin=str(fake_agy),
+                home_dir=d / "home",
+                workspaces_root=d / "ws",
+                store_factory=lambda tok, repo: FakeGitHubStore(private=True),
+            )
+            tok = "session-secret-xyz987"
+            with TestClient(create_app(mgr, tok, "s_auth")) as client:
+                endpoints = [
+                    ("GET", "/api/v1/health"),
+                    ("POST", "/api/v1/session/init"),
+                    ("POST", "/api/v1/auth/login/start"),
+                    ("POST", "/api/v1/auth/login/submit"),
+                    ("POST", "/api/v1/auth/logout"),
+                    ("GET", "/api/v1/models"),
+                    ("GET", "/api/v1/chats"),
+                    ("POST", "/api/v1/chats"),
+                    ("POST", "/api/v1/chats/c1/open"),
+                    ("PATCH", "/api/v1/chats/c1"),
+                    ("DELETE", "/api/v1/chats/c1"),
+                    ("POST", "/api/v1/chats/c1/model"),
+                    ("POST", "/api/v1/chats/c1/attachments"),
+                    ("POST", "/api/v1/chats/c1/turn"),
+                    ("POST", "/api/v1/chats/c1/stop"),
+                    ("POST", "/api/v1/chats/c1/permission"),
+                    ("GET", "/api/v1/chats/c1/files"),
+                    ("GET", "/api/v1/chats/c1/files/download?path=a"),
+                    ("POST", "/api/v1/session/shutdown"),
+                ]
+                for method, path in endpoints:
+                    r_no = client.request(method, path)
+                    self.assertEqual(r_no.status_code, 401, f"{method} {path} missing token -> {r_no.status_code}")
+                    self.assertTrue(is_our_401(r_no.status_code, r_no.text))
+                    r_bad = client.request(method, path, headers={"Authorization": "Bearer wrong-token"})
+                    self.assertEqual(r_bad.status_code, 401, f"{method} {path} wrong token -> {r_bad.status_code}")
+                with self.assertRaises(Exception):
+                    with client.websocket_connect("/api/v1/ws?token=wrong-token") as ws:
+                        ws.receive_text()
+
+    def test_colab_run_kills_stale_and_shows_failed_providers_on_error(self):
+        import subprocess
+        from agyhost import colab, tunnel as T, tunnel_diag as D
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            fake_agy = d / "agy"
+            _make_fake_agy(fake_agy)
+            stale = subprocess.Popen(["sleep", "60"], start_new_session=True)
+            try:
+                T.Registry(d).add(stale.pid, "sleep")
+                cards = []
+                def failing_opener(port, **kw):
+                    attempts = [
+                        D.Attempt("cloudflared", "Cloudflare (HTTP/2)", D.RATE_LIMITED,
+                                  "quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed", 3.2, False, 1),
+                        D.Attempt("pinggy", "Pinggy", D.NETWORK_BLOCKED, "Connection closed port 443", 2.0, False, 255),
+                    ]
+                    raise D.TunnelFailure("No tunnel provider could be opened (rate_limited).", D.RATE_LIMITED, attempts, "429")
+                colab.run(
+                    cards.append,
+                    state_dir=str(d),
+                    wait=False,
+                    agy_installer=lambda: str(fake_agy),
+                    ensure_binary=lambda: ("/fake/cf", "cloudflared 2026.3.0"),
+                    opener=failing_opener,
+                    probe=lambda: {"https_github": {"ok": True, "detail": "HTTP 200"}},
+                    manager_factory=lambda b: AgentSessionManager(agy_bin=b, home_dir=d / "h", workspaces_root=d / "w"),
+                )
+                stale.wait(timeout=5)
+                self.assertIsNotNone(stale.poll())
+                last = cards[-1]
+                self.assertIn('data-state="failed"', last)
+                self.assertIn("Cloudflare (HTTP/2)", last)
+                self.assertIn("Pinggy", last)
+                self.assertIn("rate limited", last)
+                self.assertIn("network blocked", last)
+                self.assertIn("Tunnelstore request failed", last)
+            finally:
+                if stale.poll() is None:
+                    stale.kill()
+                    stale.wait()
+
+if __name__ == "__main__":
         unittest.main()

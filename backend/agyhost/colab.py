@@ -1,6 +1,10 @@
 """Colab entrypoint: installs agy, launches FastAPI server + tunnel, displays .msa-card."""
 
+import os
+import platform
 import socket
+import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -10,6 +14,8 @@ import uvicorn
 from . import auth, connection, pairing_card, tunnel, tunnel_bin
 from .runner import AgentSessionManager, ensure_agy_installed
 from .server import create_app
+from .supervisor import Supervisor
+from .tunnel_diag import Redactor, TunnelFailure, format_probe, probe_network
 
 
 def _free_port() -> int:
@@ -18,29 +24,89 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def run(display_card, boot=None, started=None):
-    t0 = started or time.monotonic()
-    display_card(pairing_card.progress_card(2, time.monotonic() - t0))
-
+def _usable_dir(preferred: str, fallback_prefix: str = "msa-tunnel-") -> str:
     try:
-        agy_bin = ensure_agy_installed()
+        os.makedirs(preferred, exist_ok=True)
+        probe = os.path.join(preferred, f".msa-write-{os.getpid()}")
+        with open(probe, "w") as f:
+            f.write("ok")
+        os.remove(probe)
+        return preferred
+    except OSError:
+        return tempfile.mkdtemp(prefix=fallback_prefix)
+
+
+def _format_diagnostics(redact, headline: str, exc: Exception, attempts=(), probe_lines=()) -> str:
+    rows = [
+        "MOTIONSALT Agent tunnel diagnostics",
+        f"python: {sys.version.split()[0]}  platform: {platform.system()} {platform.machine()}",
+        f"result: {headline}",
+    ]
+    kind = getattr(exc, "kind", None)
+    if kind:
+        rows.append(f"kind: {kind}")
+    if attempts:
+        rows.append("attempts:")
+        for i, a in enumerate(attempts, 1):
+            last = (a.detail.splitlines() or [""])[-1][:200] if a.detail else ""
+            code = f", exit code {a.exit_code}" if a.exit_code is not None else ""
+            rows.append(
+                f"  {i}. {a.label} ({a.provider}): {a.kind} after {a.seconds:.1f}s{code}"
+                f"{' (address announced)' if a.url_announced else ''} - {last}"
+            )
+            if a.detail:
+                for line in a.detail.splitlines()[-6:]:
+                    rows.append(f"     | {line}")
+    if probe_lines:
+        rows.append("network probe:")
+        rows.extend(f"  {line}" for line in probe_lines)
+    detail = str(getattr(exc, "detail", "") or "")
+    if detail and not attempts:
+        rows.append(f"detail: {detail}")
+    return redact("\n".join(rows))
+
+
+def run(
+    display_card,
+    boot=None,
+    started=None,
+    *,
+    state_dir="/tmp/msa-tunnel",
+    wait=True,
+    timeouts=None,
+    opener=None,
+    ensure_binary=None,
+    probe=None,
+    agy_installer=None,
+    manager_factory=None,
+    supervisor_poll=2.0,
+):
+    t0 = started or time.monotonic()
+    work_dir = _usable_dir(str(state_dir))
+    registry = tunnel.Registry(work_dir)
+    registry.kill_stale()
+
+    display_card(pairing_card.progress_card(1, time.monotonic() - t0))
+    try:
+        agy_bin = (agy_installer or ensure_agy_installed)()
     except Exception as exc:
         display_card(pairing_card.failure_card("Could not install Antigravity CLI", str(exc)[:300]))
         return
 
     token = auth.new_token()
     session_id = uuid.uuid4().hex[:12]
-    manager = AgentSessionManager(agy_bin=agy_bin)
+    redact = Redactor([token])
+    manager = (manager_factory or (lambda b: AgentSessionManager(agy_bin=b)))(agy_bin)
     stop_event = threading.Event()
     manager._shutdown_cb = stop_event.set
-
     app = create_app(manager, session_token=token, session_id=session_id)
+
+    display_card(pairing_card.progress_card(2, time.monotonic() - t0))
     port = _free_port()
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", ws="websockets")
     server = uvicorn.Server(config)
     srv_thread = threading.Thread(target=server.run, daemon=True, name="msa-uvicorn")
     srv_thread.start()
-
     for _ in range(50):
         if server.started:
             break
@@ -48,42 +114,106 @@ def run(display_card, boot=None, started=None):
 
     cf_bin, cf_err = None, None
     try:
-        cf_bin, _ = tunnel_bin.ensure_cloudflared()
+        cf_bin, _ = (ensure_binary or (lambda: tunnel_bin.ensure_cloudflared(cache_dir=work_dir)))()
     except Exception as exc:
         cf_err = str(exc)
 
+    opener = opener or tunnel.open_tunnel
+    probe = probe or probe_network
     display_card(pairing_card.progress_card(3, time.monotonic() - t0))
-    tun = None
+    current = {"tunnel": None}
+    sup = None
+    last_failures: list[str] = []
     try:
         def _on_status(st):
-            if st.get("phase") == "opening":
+            phase = st.get("phase")
+            if phase == "attempt_failed":
+                prov = st.get("provider", "tunnel")
+                kind = str(st.get("kind", "failed")).replace("_", " ")
+                last_failures.append(f"{prov}: {kind}")
+            elif phase == "opening":
                 prov = st.get("provider", "tunnel")
                 att = st.get("attempt", 1)
                 of = st.get("of", 1)
-                display_card(pairing_card.progress_card(3, time.monotonic() - t0, note=f"Trying {prov} ({att}/{of})..."))
+                prior = f" (previous: {'; '.join(last_failures[-2:])})" if last_failures else ""
+                display_card(pairing_card.progress_card(3, time.monotonic() - t0, note=f"Trying {prov} ({att}/{of}){prior}..."))
 
-        tun = tunnel.open_tunnel(
+        tun = opener(
             port,
             binary=cf_bin,
             binary_error=cf_err,
-            redact=tunnel.Redactor([token]),
-            registry=tunnel.Registry("/tmp/msa-tunnel"),
+            timeouts=timeouts,
+            redact=redact,
+            registry=registry,
             on_status=_on_status,
         )
+        current["tunnel"] = tun
         code = connection.encode_code(tun.url, token, session_id)
         display_card(pairing_card.connected_card(code, tun.label or tun.provider))
-        while not stop_event.is_set() and tun.alive():
+        if not wait:
+            return
+
+        def _reopen():
+            reopen_timeouts = tunnel.Timeouts(rounds=1) if not timeouts else timeouts
+            return opener(
+                port,
+                binary=cf_bin,
+                binary_error=cf_err,
+                timeouts=reopen_timeouts,
+                redact=redact,
+                registry=registry,
+                on_status=lambda _st: None,
+            )
+
+        def _announce(new_tun):
+            current["tunnel"] = new_tun
+            fresh = connection.encode_code(new_tun.url, token, session_id)
+            display_card(
+                pairing_card.connected_card(
+                    fresh,
+                    new_tun.label or new_tun.provider,
+                    notice="Tunnel restarted with a fresh address. The app will reconnect automatically.",
+                )
+            )
+
+        sup = Supervisor(tun, _reopen, on_new=_announce, poll_every=supervisor_poll)
+        sup.start()
+
+        while not stop_event.is_set():
             stop_event.wait(2.0)
-        display_card(pairing_card.stopped_card("The session ended or the tunnel closed."))
+        display_card(pairing_card.stopped_card("The session ended."))
     except KeyboardInterrupt:
         display_card(pairing_card.stopped_card())
+    except TunnelFailure as exc:
+        try:
+            probe_lines = format_probe(probe())
+        except Exception:
+            probe_lines = ["network probe could not run."]
+        diag = _format_diagnostics(redact, str(exc), exc, attempts=exc.attempts, probe_lines=probe_lines)
+        display_card(
+            pairing_card.failure_card(
+                "Tunnel could not be opened",
+                str(exc)[:300],
+                diag,
+                attempts=exc.attempts,
+                probe_lines=probe_lines,
+                redact=redact,
+            )
+        )
     except Exception as exc:
-        diag = str(getattr(exc, "detail", "") or exc)
-        display_card(pairing_card.failure_card("Tunnel could not be opened", str(exc)[:300], diag))
+        diag = _format_diagnostics(redact, f"{type(exc).__name__}: {str(exc)[:200]}", exc)
+        display_card(pairing_card.failure_card("Tunnel could not be opened", redact(str(exc)[:300]), diag, redact=redact))
     finally:
-        if tun:
+        if sup:
             try:
-                tun.close()
+                if not sup.stop():
+                    tunnel.kill_leftovers(work_dir)
+            except Exception:
+                pass
+        active_tun = current.get("tunnel")
+        if active_tun:
+            try:
+                active_tun.close()
             except Exception:
                 pass
         server.should_exit = True
