@@ -8,6 +8,7 @@ import time
 from typing import Optional
 
 from starlette.applications import Starlette
+from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -61,6 +62,7 @@ def create_starlette_app(
             "restarts": app.state.restarts,
             "last_error": log.last_error,
             "mode": "termux" if is_termux_env() else "linux",
+            "workdir": terminal.cwd if terminal else "",
         })
 
     async def get_log(request: Request):
@@ -301,7 +303,6 @@ def create_starlette_app(
     app.state.log = log
     app.state.restarts = app_state_restarts["n"]
 
-    @app.middleware("http")
     async def auth_middleware(request: Request, call_next):
         supplied = auth.extract_token(request.headers, request.query_params)
         if not auth.token_ok(supplied, session_token):

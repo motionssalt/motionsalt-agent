@@ -118,6 +118,7 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
             "restarts": app.state.restarts,
             "last_error": log.last_error,
             "mode": "termux" if is_termux_env() else "linux",
+            "workdir": terminal.cwd if terminal else "",
         }
 
     @app.get("/api/v1/log")
