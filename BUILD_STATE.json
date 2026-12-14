@@ -100,11 +100,11 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T01:32:06Z",
-  "last_session_note": "F2: added privacy-preserving WebView diagnostics and explicit retry; CI verification pending.",
+  "last_updated": "2026-12-14T01:35:31Z",
+  "last_session_note": "F2 verified in Android CI; validating the distinct Agent icon in all signed APK variants.",
   "fix_round_1": {
     "status": "in_progress",
-    "current_item": "F2",
+    "current_item": "F3",
     "started_at": "2026-12-14T01:23:38Z",
     "queue": [
       {
@@ -116,13 +116,13 @@
       {
         "id": "F2",
         "title": "Notebook cell sometimes does not render",
-        "status": "in_progress",
-        "notes": "The intermittent live rendering trigger is not confirmed. Earlier notebook/WebView layout fixes remain in place. WebView previously did not surface main-frame failures or record sanitized console/load diagnostics. Added recovery and regression tests."
+        "status": "done",
+        "notes": "The intermittent live rendering trigger is not confirmed. Earlier notebook/WebView layout fixes remain in place. WebView previously did not surface main-frame failures or record sanitized console/load diagnostics. Added recovery and regression tests. Verified in Actions run 49192544029: main-frame error persistence and clearing on reload, sanitized diagnostics, and visible actionable Retry."
       },
       {
         "id": "F3",
         "title": "App icon",
-        "status": "pending",
+        "status": "in_progress",
         "notes": ""
       }
     ]

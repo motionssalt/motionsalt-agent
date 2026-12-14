@@ -88,3 +88,6 @@ Decision: drive agy through **ACP** (structured tool_call/tool_call_update, sess
 
 ## 2026-12-14T01:33:58Z F2 — CI iteration
 - Android run 49192339176 could not compile the test fixture: `WebResourceError` has a package-private constructor. Regression now drives Android’s public `WebResourceResponse` through the actual WebViewClient HTTP callback, which shares the main-frame failure handler with the network callback. No production change was required for this failure.
+
+## 2026-12-14T01:35:31Z F2 verified
+- Android CI run [49192544029](https://github.com/motionssalt/motionsalt-agent/actions/runs/49192544029) passed the WebView callback, diagnostic redaction, and Compose Retry tests. Previous F1 CI evidence was also checked against raw tunnel logs and all 15 backend tests passed locally after installing the declared requirements (initial collection lacked FastAPI).
