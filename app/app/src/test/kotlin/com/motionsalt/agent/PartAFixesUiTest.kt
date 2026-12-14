@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -114,8 +117,11 @@ class PartAFixesUiTest {
                 )
             }
         }
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Permissions & Keep-Alive"))
         rule.onNodeWithText("Permissions & Keep-Alive").assertIsDisplayed()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Notifications"))
         rule.onNodeWithText("Notifications").assertIsDisplayed()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Battery optimization"))
         rule.onNodeWithText("Battery optimization").assertIsDisplayed()
     }
 
@@ -182,5 +188,52 @@ class PartAFixesUiTest {
         rule.onNodeWithContentDescription("Jump to bottom").assertIsDisplayed()
         rule.onNodeWithContentDescription("Minimize terminal").performClick()
         assertTrue(minimized)
+    }
+
+    // A1: System Back closes open transcript view before minimizing/exiting
+    @Test
+    fun a1_backClosesTranscriptViewBeforeLeavingTerminal() {
+        var minimized = false
+        var transcriptClosed = false
+        rule.setContent {
+            MsaTheme(choice = ThemeChoice.Dark) {
+                TerminalScreenContent(
+                    ui = AgentUiState(phase = ConnectionPhase.Ready, liveSession = true),
+                    term = TerminalUiState(connected = true, showTranscriptView = true),
+                    onBackToAccounts = { minimized = true },
+                    onPickAttachments = {},
+                    onOpenFiles = {},
+                    onShowColab = {},
+                    onDisconnect = {},
+                    onReconnect = {},
+                    onRestartProcess = {},
+                    onSaveStateNow = {},
+                    onOpenSettings = {},
+                    onDismissError = {},
+                    onCopyLog = {},
+                    onCopySelection = {},
+                    onFontDelta = {},
+                    onScrollBottom = {},
+                    onFocusKeyboard = {},
+                    onOpenLink = {},
+                    onDismissSignIn = {},
+                    onKey = {},
+                    onToggleCtrl = {},
+                    onToggleAlt = {},
+                    onCtrlC = {},
+                    onPaste = {},
+                    onToggleTranscriptView = { transcriptClosed = true },
+                    terminalViewport = { m -> Box(m) { Text("TERM") } },
+                    filesSheetContent = {},
+                )
+            }
+        }
+        rule.runOnUiThread {
+            (rule as? androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>)
+                ?.activity?.onBackPressedDispatcher?.onBackPressed()
+        }
+        rule.waitForIdle()
+        assertTrue(transcriptClosed)
+        assertTrue(!minimized)
     }
 }
