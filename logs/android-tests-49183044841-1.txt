@@ -1,0 +1,75 @@
+
+Welcome to Gradle 9.7.1!
+
+Here are the highlights of this release:
+ - Isolated Projects graduates to incubating
+ - Broader Configuration Cache compatibility
+ - Resilient Sync helps you fix broken builds
+ - More source locations in problem reports
+
+For more details see https://docs.gradle.org/9.7.1/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.7.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:processResources NO-SOURCE
+> Task :core:processTestResources NO-SOURCE
+> Task :colabhost:preBuild UP-TO-DATE
+> Task :colabhost:preDebugBuild UP-TO-DATE
+> Task :colabhost:generateDebugResources
+> Task :colabhost:packageDebugResources
+> Task :colabhost:processDebugNavigationResources
+> Task :colabhost:preDebugUnitTestBuild UP-TO-DATE
+> Task :colabhost:javaPreCompileDebug
+> Task :colabhost:writeDebugAarMetadata
+> Task :colabhost:mapDebugSourceSetPaths
+> Task :colabhost:parseDebugLocalResources
+> Task :colabhost:checkDebugUnitTestAarMetadata
+> Task :colabhost:generateDebugRFile
+> Task :colabhost:compileDebugLibraryResources
+> Task :colabhost:mapDebugUnitTestSourceSetPaths
+> Task :colabhost:generateDebugUnitTestResources
+> Task :colabhost:extractDeepLinksDebug
+
+> Task :core:compileKotlin
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/ColabHostCore.kt:233:41 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/ColabHostCore.kt:282:41 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/ColabHostCore.kt:282:43 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/ColabHostCore.kt:283:40 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/ColabHostCore.kt:283:42 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/ColabHostCore.kt:291:46 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/Protocol.kt:23:38 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/Protocol.kt:23:51 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/Protocol.kt:28:43 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/Redaction.kt:5:40 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/Redaction.kt:5:53 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/Redaction.kt:6:47 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/Redaction.kt:6:65 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/Redaction.kt:6:82 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/Redaction.kt:7:41 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/Redaction.kt:7:55 Unsupported escape sequence.
+e: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/core/src/main/kotlin/com/motionsalt/core/Redaction.kt:8:67 Unsupported escape sequence.
+
+> Task :core:compileKotlin FAILED
+> Task :colabhost:javaPreCompileDebugUnitTest
+> Task :colabhost:mergeDebugUnitTestResources
+> Task :colabhost:processDebugManifest
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1797206963909.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/motionsalt-agent/motionsalt-agent/app/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':core:compileKotlin' (registered by plugin 'org.jetbrains.kotlin.jvm').
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.btapi.BuildToolsApiCompilationWork
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 1m 7s
+17 actionable tasks: 17 executed
