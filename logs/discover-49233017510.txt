@@ -1,0 +1,241 @@
+agy path: /home/runner/.local/bin/agy
+
+$ agy --version
+rc 0
+1.5.30
+
+
+$ agy --help
+rc 0
+h|xhigh|max)
+  -i                              Short alias for --prompt-interactive
+  --input-format                  Input format for print mode (text, stream-json). stream-json reads one NDJSON message per line from stdin and runs a turn for each; it requires --output-format stream-json (default text)
+  --json-schema                   Optional JSON schema string or path to a schema file to enforce structured output (for stream-json, only applicable to the final result)
+  --log-file                      Override CLI log file path
+  --mode                          Set the agent execution mode for this session (accept-edits, auto, plan)
+  --model                         Model for the current CLI session
+  --new-project                   Create a new project for this session
+  --output-format                 Output format for print mode (text, json, stream-json) (default text)
+  -p                              Short alias for --print
+  --print                         Run a single prompt non-interactively and print the response
+  --print-timeout                 Optional time limit for print mode; 0 waits until the turn completes (default 0s)
+  --project                       Project ID or project name for the current CLI session
+  --prompt                        Alias for --print
+  --prompt-interactive            Run an initial prompt interactively and continue the session
+  -r                              Short alias for --conversation
+  --remote-agent                  Run this session's conversations using remote agents; --project then names a remote project by ID or name, otherwise they open in this machine's default remote project
+  --remote-control                Create a remote connection for the CLI session on start up
+  --resume                        Alias for --conversation
+  --sandbox                       Run in a sandbox with terminal restrictions enabled
+  --settings                      Settings for this session only, never saved: a JSON object of settings.json keys, inline or as a file path
+
+Available subcommands:
+  acp             Start the Agent Client Protocol (ACP) stdio server
+  agent           List available agents
+  agents          List available agents
+  changelog       Show changelog and release notes
+  conversations   Manage saved conversations (list, clean, compact)
+  help            Show help for subcommands
+  install         Configure environment paths and shell settings
+  login           Sign in to your account
+  logout          Sign out and clear saved credentials
+  mcp             Manage MCP servers (add, remove, list, enable, disable)
+  mic-serve       Serve this machine's microphone to a CLI on another host
+  models          List available models
+  plugin          Manage plugins (install, uninstall, list, enable, disable)
+  plugins         Alias for plugin
+  remote-control  Connect this machine to web/mobile Remote Control (start, status, stop)
+  update          Update CLI
+  usage           Show account quota usage
+
+
+$ agy login --help
+rc 0
+Usage: agy login [flags]
+
+Sign in to your account
+
+Flags:
+  -h            Show help
+  --help        Show help
+  --no-browser  Print the sign-in URL and paste the authorization code instead of opening a browser
+  --status      Check current authentication status and exit (0 if signed in, 1 otherwise)
+
+
+$ agy login --status
+rc 1
+Error: not signed in; run 'agy login' to sign in
+
+
+$ agy auth --help
+rc 0
+h|xhigh|max)
+  -i                              Short alias for --prompt-interactive
+  --input-format                  Input format for print mode (text, stream-json). stream-json reads one NDJSON message per line from stdin and runs a turn for each; it requires --output-format stream-json (default text)
+  --json-schema                   Optional JSON schema string or path to a schema file to enforce structured output (for stream-json, only applicable to the final result)
+  --log-file                      Override CLI log file path
+  --mode                          Set the agent execution mode for this session (accept-edits, auto, plan)
+  --model                         Model for the current CLI session
+  --new-project                   Create a new project for this session
+  --output-format                 Output format for print mode (text, json, stream-json) (default text)
+  -p                              Short alias for --print
+  --print                         Run a single prompt non-interactively and print the response
+  --print-timeout                 Optional time limit for print mode; 0 waits until the turn completes (default 0s)
+  --project                       Project ID or project name for the current CLI session
+  --prompt                        Alias for --print
+  --prompt-interactive            Run an initial prompt interactively and continue the session
+  -r                              Short alias for --conversation
+  --remote-agent                  Run this session's conversations using remote agents; --project then names a remote project by ID or name, otherwise they open in this machine's default remote project
+  --remote-control                Create a remote connection for the CLI session on start up
+  --resume                        Alias for --conversation
+  --sandbox                       Run in a sandbox with terminal restrictions enabled
+  --settings                      Settings for this session only, never saved: a JSON object of settings.json keys, inline or as a file path
+
+Available subcommands:
+  acp             Start the Agent Client Protocol (ACP) stdio server
+  agent           List available agents
+  agents          List available agents
+  changelog       Show changelog and release notes
+  conversations   Manage saved conversations (list, clean, compact)
+  help            Show help for subcommands
+  install         Configure environment paths and shell settings
+  login           Sign in to your account
+  logout          Sign out and clear saved credentials
+  mcp             Manage MCP servers (add, remove, list, enable, disable)
+  mic-serve       Serve this machine's microphone to a CLI on another host
+  models          List available models
+  plugin          Manage plugins (install, uninstall, list, enable, disable)
+  plugins         Alias for plugin
+  remote-control  Connect this machine to web/mobile Remote Control (start, status, stop)
+  update          Update CLI
+  usage           Show account quota usage
+
+
+=== PTY agy [] keys []
+[?2026$p[?2027$p[>4m[>4;2m[>5u
+▄▀▀▄
+▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀
+  ▄▀▀    ▀▀▄
+ ▄▀▀      ▀▀▄
+
+ Welcome to the Antigravity CLI. You are currently not signed in.
+
+ Select login method:
+ > 1. Continue with Google
+2. Use enterprise SSO
+
+↑/↓ Navigate · enter Select
+URLS: []
+
+=== PTY agy [] keys [b'\r']
+sent b'\r'
+[?2026$p[?2027$p[>4m[>4;2m[>5u
+▄▀▀▄
+▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀
+  ▄▀▀    ▀▀▄
+ ▄▀▀      ▀▀▄
+
+ Welcome to the Antigravity CLI. You are currently not signed in.
+
+ Select login method:
+ > 1. Continue with Google
+2. Use enterprise SSO
+
+↑/↓ Navigate · enter SelectM ⣾  Signing in...Your browser should open automatically. If not:
+
+ https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=884354919052-36trc1jjb3tguiac32ov6cod268c5blh.apps.googleusercontent.com&code_challenge=NSkEkXwwqwxI6SfUXCB6tsYzibaZ_OlbTK6yYP
+ HoQWo&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fflexible-api&state=w
+ H4Yhm0HnpSQfivYmHhLGL2Er7fgLuF7EbmCDxEwky0
+
+ Copy and paste the URL or click on the link below:
+ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ → Click here to authenticate
+ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ If you aren't automatically redirected, paste the authorization code below:
+
+ authorization code...
+
+
+  shift+up/down Navigate
+URLS: ['https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=884354919052-36trc1jjb3tguiac32ov6cod268c5blh.apps.googleusercontent.com&code_challenge=NSkEkXwwqwxI6SfUXCB6tsYzibaZ_OlbTK6yYP']
+
+=== PTY agy [] keys [b'\x1b[B', b'\r']
+sent b'\x1b[B'
+sent b'\r'
+[?2026$p[?2027$p[>4m[>4;2m[>5u
+▄▀▀▄
+▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀
+  ▄▀▀    ▀▀▄
+ ▄▀▀      ▀▀▄
+
+ Welcome to the Antigravity CLI. You are currently not signed in.
+
+ Select login method:
+ > 1. Continue with Google
+2. Use enterprise SSO
+
+↑/↓ Navigate · enter Select   
+ >  Use enterprise SSO
+ Use this option if your administrator has provided you with a Google Cloud Workforce Identity Federation URL
+
+ Workforce Identity Federation URL
+ > https://auth.cloud.google/signin/locations/global/workforcePools/...enter Sign in with SSO · esc Back
+URLS: ['https://auth.cloud.google/signin/locations/global/workforcePools/...enter']
+
+=== PTY agy ['--no-browser'] keys [b'\r']
+flags provided but not defined: -no-browser
+Usage of agy:
+  --add-dir                       Add a directory to the workspace (repeatable) (default [])
+  --agent                         Agent for the current CLI session
+  -c                              Short alias for --continue
+  --continue                      Continue the most recent conversation
+  --conversation                  Resume a previous conversation by ID
+  --dangerously-skip-permissions  Auto-approve all tool permission requests without prompting
+  --disable-slash-commands        Disable slash command and skill expansion in print mode
+  --effort                        Reasoning effort for the current CLI session (none|low|medium|high|xhigh|max)
+  -i                              Short alias for --prompt-interactive
+  --input-format                  Input format for print mode (text, stream-json). stream-json reads one NDJSON message per line from stdin and runs a turn for each; it requires --output-format stream-json (default text)
+  --json-schema                   Optional JSON schema string or path to a schema file to enforce structured output (for stream-json, only applicable to the final result)
+  --log-file                      Override CLI log file path
+  --mode                          Set the agent execution mode for this session (accept-edits, auto, plan)
+  --model                         Model for the current CLI session
+  --new-project                   Create a new project for this session
+  --output-format                 Output format for print mode (text, json, stream-json) (default text)
+  -p                              Short alias for --print
+  --print                         Run a single prompt non-interactively and print the response
+  --print-timeout                 Optional time limit for print mode; 0 waits until the turn completes (default 0s)
+  --project                       Project ID or project name for the current CLI session
+  --prompt                        Alias for --print
+  --prompt-interactive            Run an initial prompt interactively and continue the session
+  -r                              Short alias for --conversation
+  --remote-agent                  Run this session's conversations using remote agents; --project then names a remote project by ID or name, otherwise they open in this machine's default remote project
+  --remote-control                Create a remote connection for the CLI session on start up
+  --resume                        Alias for --conversation
+  --sandbox                       Run in a sandbox with terminal restrictions enabled
+  --settings                      Settings for this session only, never saved: a JSON object of settings.json keys, inline or as a file path
+
+Available subcommands:
+  acp             Start the Agent Client Protocol (ACP) stdio server
+  agent           List available agents
+  agents          List available agents
+  changelog       Show changelog and release notes
+  conversations   Manage saved conversations (list, clean, compact)
+  help            Show help for subcommands
+  install         Configure environment paths and shell settings
+  login           Sign in to your account
+  logout          Sign out and clear saved credentials
+  mcp             Manage MCP servers (add, remove, list, enable, disable)
+  mic-serve       Serve this machine's microphone to a CLI on another host
+  models          List available models
+  plugin          Manage plugins (install, uninstall, list, enable, disable)
+  plugins         Alias for plugin
+  remote-control  Connect this machine to web/mobile Remote Control (start, status, stop)
+  update          Update CLI
+  usage           Show account quota usage
+
+URLS: []
+EXIT 0
