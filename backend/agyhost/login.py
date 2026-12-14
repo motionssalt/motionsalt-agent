@@ -91,5 +91,12 @@ async def status(agy="agy", env=None):
     e.update(env or {})
     p = await asyncio.create_subprocess_exec(agy, "login", "--status", stdout=asyncio.subprocess.PIPE,
                                              stderr=asyncio.subprocess.STDOUT, env=e)
-    out, _ = await p.communicate()
+    try:
+        out, _ = await asyncio.wait_for(p.communicate(), 30)
+    except asyncio.TimeoutError:
+        try:
+            p.kill()
+        except ProcessLookupError:
+            pass
+        return False, "Checking the Antigravity sign-in timed out."
     return p.returncode == 0, out.decode("utf-8", "replace").strip()[:300]

@@ -11,7 +11,7 @@ import uuid
 
 import uvicorn
 
-from . import auth, connection, pairing_card, tunnel, tunnel_bin
+from . import auth, connection, diaglog, pairing_card, selfcheck, tunnel, tunnel_bin
 from .runner import AgentSessionManager, ensure_agy_installed
 from .server import create_app
 from .supervisor import Supervisor
@@ -99,18 +99,51 @@ def run(
     manager = (manager_factory or (lambda b: AgentSessionManager(agy_bin=b)))(agy_bin)
     stop_event = threading.Event()
     manager._shutdown_cb = stop_event.set
-    app = create_app(manager, session_token=token, session_id=session_id)
+    log = diaglog.attach(diaglog.LogBuffer([token]))
+    app = create_app(manager, session_token=token, session_id=session_id, log=log)
 
     display_card(pairing_card.progress_card(2, time.monotonic() - t0))
     port = _free_port()
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", ws="websockets")
     server = uvicorn.Server(config)
-    srv_thread = threading.Thread(target=server.run, daemon=True, name="msa-uvicorn")
-    srv_thread.start()
-    for _ in range(50):
-        if server.started:
-            break
-        time.sleep(0.1)
+    holder = {"server": server, "thread": None}
+
+    def _serve():
+        try:
+            holder["server"].run()
+        except BaseException as exc:  # noqa: BLE001
+            log.note(f"web server stopped: {type(exc).__name__}: {exc}", "ERROR")
+
+    def _start_server(srv):
+        holder["server"] = srv
+        th = threading.Thread(target=_serve, daemon=True, name="msa-uvicorn")
+        holder["thread"] = th
+        th.start()
+        for _ in range(100):
+            if srv.started:
+                return True
+            time.sleep(0.1)
+        return bool(srv.started)
+
+    if not _start_server(server):
+        log.note("web server did not start within 10s", "ERROR")
+        display_card(pairing_card.failure_card("The agent host could not start", log.last_error or "web server did not start", log.text()))
+        return
+
+    def _watch_server():
+        """Restart the web server on the same port if it dies; the reason stays in the log."""
+        th = holder["thread"]
+        if th is not None and th.is_alive() and not holder["server"].should_exit:
+            return
+        if stop_event.is_set():
+            return
+        log.note("web server is not running; restarting", "ERROR")
+        fresh = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", ws="websockets"))
+        if _start_server(fresh):
+            app.state.restarts += 1
+            log.note(f"web server restarted (restart #{app.state.restarts})")
+        else:
+            log.note("web server restart failed", "ERROR")
 
     cf_bin, cf_err = None, None
     try:
@@ -148,6 +181,11 @@ def run(
             on_status=_on_status,
         )
         current["tunnel"] = tun
+        ok, problems = selfcheck.check_backend(tun.url, token, session_id)
+        if not ok:
+            log.note("readiness check through tunnel failed: " + "; ".join(problems), "ERROR")
+            raise RuntimeError("The tunnel opened but the agent host did not answer correctly: " + "; ".join(problems)[:240])
+        log.note(f"readiness check passed via {tun.provider}")
         code = connection.encode_code(tun.url, token, session_id)
         display_card(pairing_card.connected_card(code, tun.label or tun.provider))
         if not wait:
@@ -181,6 +219,7 @@ def run(
 
         while not stop_event.is_set():
             stop_event.wait(2.0)
+            _watch_server()
         display_card(pairing_card.stopped_card("The session ended."))
     except KeyboardInterrupt:
         display_card(pairing_card.stopped_card())
@@ -201,7 +240,7 @@ def run(
             )
         )
     except Exception as exc:
-        diag = _format_diagnostics(redact, f"{type(exc).__name__}: {str(exc)[:200]}", exc)
+        diag = _format_diagnostics(redact, f"{type(exc).__name__}: {str(exc)[:200]}", exc) + "\n\nbackend log:\n" + log.text(80)
         display_card(pairing_card.failure_card("Tunnel could not be opened", redact(str(exc)[:300]), diag, redact=redact))
     finally:
         if sup:
@@ -216,4 +255,4 @@ def run(
                 active_tun.close()
             except Exception:
                 pass
-        server.should_exit = True
+        holder["server"].should_exit = True

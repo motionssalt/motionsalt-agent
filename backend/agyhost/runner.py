@@ -98,7 +98,11 @@ def parse_models_output(raw_text: str) -> list[dict[str, str]]:
     seen = set()
     for line in raw.splitlines():
         s = line.strip()
-        if not s or s.lower().startswith(("available", "please sign in", "error", "model ", "---", "===")):
+        low = s.lower()
+        if not s or low.startswith((
+            "available", "please sign in", "error", "model ", "---", "===", "fetching", "loading", "warning",
+            "not logged", "not signed", "you are not", "no models", "authenticat", "checking", "usage", "failed",
+        )) or s.endswith(("...", "\u2026")):
             continue
         # Handle bullets, table columns, or "model-id  Display Name"
         s = re.sub(r"^[\*\-•]\s*", "", s)
@@ -173,7 +177,7 @@ class AgentSessionManager:
         self.home_dir = Path(home_dir) if home_dir else Path.home()
         self.workspaces_root = Path(workspaces_root) if workspaces_root else DEFAULT_WORKSPACES
         self.workspaces_root.mkdir(parents=True, exist_ok=True)
-        self._store_factory = store_factory or (lambda tok, repo: ReleaseStore(tok, repo))
+        self._store_factory = store_factory or (lambda tok, repo: ReleaseStore(repo, tok))
         self._acp_factory = acp_factory
 
         self.pat: str = ""

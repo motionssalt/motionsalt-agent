@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
 from . import auth
+from .diaglog import LogBuffer
 from .github_store import GitHubError, PublicRepoRefused
 from .runner import AgentSessionManager, agy_version
 
@@ -48,36 +49,73 @@ class PermissionReq(BaseModel):
     option_name: str = ""
 
 
-def create_app(manager: AgentSessionManager, session_token: str, session_id: str = "local") -> FastAPI:
+# Cloudflare replaces origin 502/504 (and 52x) responses with its own HTML page that says
+# "The origin web server returned an invalid or incomplete response". Our backend therefore never
+# emits those statuses: upstream failures use 424 (Failed Dependency) with a JSON body.
+_CLOUDFLARE_HIJACKED = {502, 504} | set(range(520, 530))
+
+
+def create_app(manager: AgentSessionManager, session_token: str, session_id: str = "local",
+               log: Optional[LogBuffer] = None) -> FastAPI:
     app = FastAPI(title="MOTIONSALT Agent Host", docs_url=None, redoc_url=None)
     started_at = time.monotonic()
+    log = log or LogBuffer()
+    app.state.log = log
+    app.state.restarts = 0
+    version_cache = {"v": None}
 
     @app.middleware("http")
     async def auth_middleware(request: Request, call_next):
         supplied = auth.extract_token(request.headers, request.query_params)
         if not auth.token_ok(supplied, session_token):
             return JSONResponse(status_code=401, content={"error": {"code": "unauthorized"}})
-        return await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception as e:  # noqa: BLE001
+            msg = f"{type(e).__name__}: {str(e)[:300]}"
+            log.note(f"{request.method} {request.url.path} crashed: {msg}", "ERROR")
+            return JSONResponse(status_code=500, content={
+                "detail": "The agent host hit an internal error. " + log.redact(msg),
+                "error": {"code": "internal", "message": log.redact(msg)}})
+        if response.status_code in _CLOUDFLARE_HIJACKED:
+            log.note(f"{request.method} {request.url.path} produced HTTP {response.status_code}; sent as 424", "ERROR")
+            return JSONResponse(status_code=424, content={
+                "detail": f"The agent host could not complete the request (upstream status {response.status_code}).",
+                "error": {"code": "upstream", "message": "upstream failure"}})
+        if response.status_code >= 500:
+            log.note(f"{request.method} {request.url.path} -> HTTP {response.status_code}", "ERROR")
+        return response
 
     @app.get("/api/v1/health")
     async def health():
+        if version_cache["v"] in (None, "unknown"):
+            version_cache["v"] = await asyncio.to_thread(agy_version, manager.agy_bin, manager.env())
         return {
             "ok": True,
             "session_id": session_id,
             "uptime_s": round(time.monotonic() - started_at, 1),
-            "agy_version": agy_version(manager.agy_bin, manager.env()),
+            "agy_version": version_cache["v"],
+            "restarts": app.state.restarts,
+            "last_error": log.last_error,
         }
+
+    @app.get("/api/v1/log")
+    async def get_log(lines: int = 200):
+        return {"log": log.text(max(10, min(lines, 400))), "last_error": log.last_error}
 
     @app.post("/api/v1/session/init")
     async def session_init(req: SessionInitReq):
+        log.add_secret(req.github_pat.strip())
         try:
             return await manager.init_session(req.github_pat, req.account_id, req.data_repo)
         except PublicRepoRefused as e:
             raise HTTPException(status_code=400, detail=str(e))
         except GitHubError as e:
-            raise HTTPException(status_code=502, detail=str(e))
+            log.note(f"session/init GitHub error: {e}", "ERROR")
+            raise HTTPException(status_code=424, detail=f"Could not reach your data repository: {log.redact(str(e))}")
         except Exception as e:
-            raise HTTPException(status_code=400, detail=str(e))
+            log.note(f"session/init failed: {type(e).__name__}: {e}", "ERROR")
+            raise HTTPException(status_code=400, detail=log.redact(str(e)))
 
     @app.post("/api/v1/auth/login/start")
     async def login_start():
