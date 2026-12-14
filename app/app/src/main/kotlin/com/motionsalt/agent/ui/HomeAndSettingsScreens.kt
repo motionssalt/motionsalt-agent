@@ -53,6 +53,8 @@ import com.motionsalt.agent.BuildConfig
 import com.motionsalt.agent.data.LocalCacheStore
 import com.motionsalt.agent.data.ThemeChoice
 import com.motionsalt.colabhost.ColabAccount
+import com.motionsalt.core.ApiProviderSpec
+import com.motionsalt.core.ApiProviders
 import com.motionsalt.core.ConnectionPhase
 import com.motionsalt.core.SessionNavigation
 
@@ -338,16 +340,24 @@ fun HomeScreen(
 fun SettingsScreen(
     ui: AgentUiState,
     vm: AgentViewModel,
+    onOpenUrl: (String) -> Unit = {},
 ) {
     SettingsScreenContent(
         ui = ui,
-        onBack = { onBack() },
+        onBack = {
+            vm.navigate(if (ui.liveSession || ui.phase == ConnectionPhase.Error) AppRoute.Terminal else AppRoute.Home)
+        },
         onSavePatAndRepo = { pat, repo -> vm.savePatAndRepo(pat, repo) },
-        onClearPat = { onClearPat() },
+        onClearPat = { vm.clearPat() },
         onSetTheme = { vm.setTheme(it) },
         onSetRunWithoutAsking = { vm.setRunWithoutAsking(it) },
-        onSaveTerminalStateNow = { onSaveTerminalStateNow() },
-        onRefreshTerminalPersistence = { onRefreshTerminalPersistence() },
+        onSaveTerminalStateNow = { vm.saveTerminalStateNow() },
+        onRefreshTerminalPersistence = { vm.refreshTerminalPersistence() },
+        onSaveProviderKey = { id, key -> vm.saveProviderKey(id, key) },
+        onDeleteProviderKey = { id -> vm.deleteProviderKey(id) },
+        onTestProviderKey = { id -> vm.testProviderKey(id) },
+        onSyncProviderKeys = { vm.syncProviderKeys(silent = false) },
+        onOpenUrl = onOpenUrl,
     )
 }
 
@@ -362,18 +372,23 @@ fun SettingsScreenContent(
     onSetRunWithoutAsking: (Boolean) -> Unit,
     onSaveTerminalStateNow: () -> Unit,
     onRefreshTerminalPersistence: () -> Unit,
+    onSaveProviderKey: (String, String) -> Unit = { _, _ -> },
+    onDeleteProviderKey: (String) -> Unit = {},
+    onTestProviderKey: (String) -> Unit = {},
+    onSyncProviderKeys: () -> Unit = {},
+    onOpenUrl: (String) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     var patInput by remember { mutableStateOf("") }
     var repoInput by remember(ui.dataRepo) { mutableStateOf(ui.dataRepo) }
+    var editingProvider by remember { mutableStateOf<ApiProviderSpec?>(null) }
+    var keyDraft by remember { mutableStateOf("") }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = {
-                        vm.navigate(if (ui.liveSession || ui.phase == ConnectionPhase.Error) AppRoute.Terminal else AppRoute.Home)
-                    }) {
+                    IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -426,7 +441,7 @@ fun SettingsScreenContent(
                     }
                 }
                 if (ui.hasPat) {
-                    OutlinedButton(onClick = { vm.clearPat() }) {
+                    OutlinedButton(onClick = onClearPat) {
                         Text("Clear PAT")
                     }
                 }
@@ -455,6 +470,122 @@ fun SettingsScreenContent(
                     checked = ui.runWithoutAsking,
                     onCheckedChange = onSetRunWithoutAsking,
                 )
+            }
+
+            HorizontalDivider()
+
+            Text("API Keys (FreeLLMAPI & OpenCode)", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Add one free-tier API key per provider. Keys are encrypted on your phone with Android Keystore and synced to ${ui.dataRepo}.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    "Team sharing notice: Everyone with access to ${ui.dataRepo} can use these keys.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(10.dp),
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onSyncProviderKeys,
+                    enabled = !ui.apiKeysSyncing,
+                ) {
+                    if (ui.apiKeysSyncing) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("Sync keys")
+                    }
+                }
+                if (!ui.apiKeysSyncStatus.isNullOrBlank()) {
+                    Text(
+                        ui.apiKeysSyncStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            ApiProviders.ALL.forEach { spec ->
+                val masked = ui.apiKeyMasks[spec.id]
+                val isSaved = !masked.isNullOrBlank()
+                val testRes = ui.apiKeyTestMessages[spec.id]
+                val isTesting = ui.apiKeyTestingId == spec.id
+                Surface(
+                    tonalElevation = 1.dp,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(spec.name, style = MaterialTheme.typography.titleSmall)
+                                if (spec.note.isNotBlank()) {
+                                    Text(
+                                        spec.note,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            TextButton(onClick = { onOpenUrl(spec.keyUrl) }) {
+                                Text("Get key")
+                            }
+                        }
+                        Text(
+                            text = if (isSaved) "Saved: $masked" else "Not configured",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (testRes != null) {
+                            Text(
+                                text = testRes.second,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (testRes.first) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                keyDraft = ""
+                                editingProvider = spec
+                            }) {
+                                Text(if (isSaved) "Edit" else "Add key")
+                            }
+                            if (isSaved) {
+                                OutlinedButton(
+                                    onClick = { onTestProviderKey(spec.id) },
+                                    enabled = !isTesting,
+                                ) {
+                                    if (isTesting) {
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        Text("Test")
+                                    }
+                                }
+                                TextButton(onClick = { onDeleteProviderKey(spec.id) }) {
+                                    Text("Delete")
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             HorizontalDivider()
@@ -520,10 +651,10 @@ fun SettingsScreenContent(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { vm.saveTerminalStateNow() }, enabled = ui.liveSession) {
+                    OutlinedButton(onClick = onSaveTerminalStateNow, enabled = ui.liveSession) {
                         Text("Save state now")
                     }
-                    OutlinedButton(onClick = { vm.refreshTerminalPersistence() }, enabled = ui.liveSession) {
+                    OutlinedButton(onClick = onRefreshTerminalPersistence, enabled = ui.liveSession) {
                         Text("Refresh")
                     }
                 }
@@ -545,6 +676,55 @@ fun SettingsScreenContent(
             )
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    editingProvider?.let { spec ->
+        AlertDialog(
+            onDismissRequest = { editingProvider = null },
+            title = { Text("${spec.name} API key") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "One key per provider. Stored encrypted on this device and synced with ${ui.dataRepo}.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = keyDraft,
+                        onValueChange = { keyDraft = it },
+                        label = { Text(spec.formatHint) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val value = keyDraft.trim()
+                        editingProvider = null
+                        keyDraft = ""
+                        if (value.isNotEmpty()) {
+                            onSaveProviderKey(spec.id, value)
+                        }
+                    },
+                    enabled = keyDraft.trim().isNotEmpty(),
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onOpenUrl(spec.keyUrl) }) {
+                        Text("Get key")
+                    }
+                    TextButton(onClick = { editingProvider = null }) {
+                        Text("Cancel")
+                    }
+                }
+            },
+        )
     }
 }
 

@@ -29,6 +29,15 @@ class TermConfigReq(BaseModel):
     run_without_asking: Optional[bool] = None
 
 
+class ProviderTestReq(BaseModel):
+    provider_id: str
+    api_key: str
+
+
+class TermKeysReq(BaseModel):
+    keys: dict[str, str] = {}
+
+
 class LoginSubmitReq(BaseModel):
     code: str
 
@@ -324,6 +333,29 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
         else:
             merged = await asyncio.to_thread(agentcfg.merge_agy_settings, manager.home_dir, run_free)
         return {"ok": True, "run_without_asking": run_free, "toolPermission": merged.get("toolPermission")}
+
+    @app.post("/api/v1/providers/test")
+    async def providers_test(req: ProviderTestReq):
+        from . import providers
+        if req.api_key:
+            log.add_secret(req.api_key.strip())
+        ok, message = await asyncio.to_thread(providers.test_provider_key, req.provider_id, req.api_key)
+        return {"ok": ok, "message": log.redact(message)}
+
+    @app.post("/api/v1/term/keys")
+    async def term_keys(req: TermKeysReq):
+        from .providers import ALLOWED_IDS
+        clean = {}
+        for k, v in (req.keys or {}).items():
+            if k in ALLOWED_IDS and isinstance(v, str) and v.strip():
+                val = v.strip()
+                log.add_secret(val)
+                clean[k] = val
+        setattr(manager, "provider_keys", clean)
+        loader = getattr(manager, "on_provider_keys_updated", None)
+        if loader is not None:
+            await loader(clean)
+        return {"ok": True, "count": len(clean)}
 
     @app.get("/api/v1/term/persist")
     async def term_persist_status():

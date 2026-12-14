@@ -263,3 +263,13 @@ Intent: implement Part A (A2-A7) systematically, keeping all WebView/scrollback 
 - Verified in GitHub Actions spike 49282365528: `wallentx` `agy.va39 --help` supports both `--dangerously-skip-permissions` and `--mode` (`accept-edits, auto, plan`). `agentcfg.agy_argv` now adds `--mode accept-edits` when listed in `--help` so file edits are auto-accepted as well as commands, in addition to merging `toolPermission: always-proceed` into `settings.json` on every restore and launch.
 - Verified `anomalyco/opencode` `v2.5.1` (`opencode-linux-x64.tar.gz`) runs standalone on Ubuntu 24.04 x86_64 and supports `--auto`, `--standalone`, `--continue`, `--session`, and `opencode run --auto`.
 - Wired Settings toggle `"Run commands without asking"` (on by default in `AppPrefs`) to `/api/v1/term/session` and `/api/v1/term/config`, and scrubbed child env in `acp.py`, `login.py`, and `runner.py`.
+
+## 2026-12-14T12:20:00Z B1 CI fix + B2 completion
+- Fixed two failures on `231e07c`:
+  1. `termstate.TerminalPersistence.restore()` unconditionally wrote `~/.gemini/antigravity-cli/settings.json` even for an untouched account, breaking `test_term_state_files` isolation check (`not (h3 / '.gemini').exists()`). Now `restore()` merges `settings.json` when anything was restored or `.gemini` exists, and `open_terminal_session()` + `colab._default_terminal` + `runner.init_session` always apply `merge_agy_settings`.
+  2. `SettingsScreenContent` in `HomeAndSettingsScreens.kt` still referenced `onBack`/`vm` from before refactor; fixed to pure callbacks and added default-valued B2 API key callbacks.
+- Implemented **B2 (API Keys Settings)**:
+  - `ApiProviders.kt` & `providers.py`: 15 curated pure API-key FreeLLMAPI providers (Google AI Studio, Groq, OpenRouter, Cerebras, Mistral, NVIDIA NIM, Cohere, HuggingFace Router, Ollama Cloud, Zhipu GLM, Requesty, Routeway, Sea-Lion, LongCat, Cloudflare). Zero keyless or subscription/login-borrowing providers.
+  - `ApiKeysKeystoreStorage.kt`: Android Keystore AES-GCM encrypted storage on device + registers every key with `Redaction`.
+  - `GitHubDataRepoClient.kt` & `teamkeys.py`: LWW per-provider sync to `team.keys` release (`api_keys.json`) in the private data repo using `.new`/`.prev` atomic asset swap after `requirePrivateTarget`.
+  - `ProviderKeyTester.kt`, `/api/v1/providers/test`, `/api/v1/term/keys`, `HomeAndSettingsScreens.kt`: Add/Edit/Delete/Test/Get-key UI with explicit notice that everyone with access to the data repo can use the keys; raw keys redacted from logs and error messages.

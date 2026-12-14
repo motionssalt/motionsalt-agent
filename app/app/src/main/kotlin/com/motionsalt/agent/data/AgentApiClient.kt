@@ -318,6 +318,26 @@ class AgentApiClient(
         return parseTerminalSession(res)
     }
 
+    fun testProviderKeyOnBackend(providerId: String, apiKey: String): KeyTestResult {
+        val body = JSONObject()
+            .put("provider_id", providerId)
+            .put("api_key", apiKey)
+            .toString()
+            .toRequestBody(jsonMedia)
+        val res = execJson(reqBuilder("/api/v1/providers/test").post(body).build())
+        return KeyTestResult(
+            ok = res.optBoolean("ok", false),
+            message = res.optString("message", "Tested."),
+        )
+    }
+
+    fun pushProviderKeysToBackend(keys: Map<String, String>): JSONObject {
+        val obj = JSONObject()
+        keys.forEach { (k, v) -> obj.put(k, v) }
+        val body = JSONObject().put("keys", obj).toString().toRequestBody(jsonMedia)
+        return execJson(reqBuilder("/api/v1/term/keys").post(body).build())
+    }
+
     fun updateTerminalConfig(runWithoutAsking: Boolean? = null): JSONObject {
         val obj = JSONObject()
         if (runWithoutAsking != null) obj.put("run_without_asking", runWithoutAsking)

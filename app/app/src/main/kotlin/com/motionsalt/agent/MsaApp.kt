@@ -1,6 +1,7 @@
 package com.motionsalt.agent
 
 import android.app.Application
+import com.motionsalt.agent.data.ApiKeysKeystoreStorage
 import com.motionsalt.agent.data.AppPrefs
 import com.motionsalt.agent.data.LocalCacheStore
 import com.motionsalt.agent.data.PatKeystoreStorage
@@ -12,6 +13,8 @@ class MsaApp : Application() {
         private set
     lateinit var patStorage: PatKeystoreStorage
         private set
+    lateinit var apiKeysStorage: ApiKeysKeystoreStorage
+        private set
     lateinit var cacheStore: LocalCacheStore
         private set
     lateinit var transferManager: TransferManager
@@ -22,6 +25,7 @@ class MsaApp : Application() {
         instance = this
         prefs = AppPrefs(this)
         patStorage = PatKeystoreStorage(this)
+        apiKeysStorage = ApiKeysKeystoreStorage(this)
         cacheStore = LocalCacheStore(File(filesDir, "msa_cache"))
         transferManager = TransferManager(File(cacheDir, "msa_transfers"))
     }

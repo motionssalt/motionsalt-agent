@@ -87,7 +87,7 @@ fun AppRoot(
                                 onOpenLoginUrl = onOpenLoginUrl,
                                 onExportFile = onExportFile,
                             )
-                            AppRoute.Settings -> SettingsScreen(ui = ui, vm = vm)
+                            AppRoute.Settings -> SettingsScreen(ui = ui, vm = vm, onOpenUrl = onOpenLoginUrl)
                         }
                     }
                 }

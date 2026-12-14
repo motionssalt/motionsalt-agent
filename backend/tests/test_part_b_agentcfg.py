@@ -80,15 +80,26 @@ def test_argv_adds_accept_edits_mode_when_supported():
     assert agentcfg.agy_argv("agy", False, help_txt) == ["agy"]
 
 
-def test_fresh_restore_with_empty_repo_still_applies_autorun(tmp_path):
+def test_fresh_session_with_empty_repo_applies_autorun(tmp_path):
     async def go():
+        from agyhost.runner import AgentSessionManager
+        from agyhost.termstate import open_terminal_session
+
         rs = FakeGitHubStore()
         home_b, work_b = tmp_path / "B" / "h", tmp_path / "B" / "w"
-        pb = TerminalPersistence(DataStore(rs, "acct"), home_b, work_b, run_without_asking=True)
-        await pb.restore()
-        s = json.loads((home_b / agentcfg.AGY_SETTINGS_REL).read_text())
-        assert s["toolPermission"] == "always-proceed"
-        await pb.set_run_without_asking(False)
-        s2 = json.loads((home_b / agentcfg.AGY_SETTINGS_REL).read_text())
-        assert "toolPermission" not in s2
+        mgr = AgentSessionManager(
+            agy_bin="/bin/true",
+            home_dir=home_b,
+            workspaces_root=tmp_path / "ws",
+            store_factory=lambda tok, repo: rs,
+        )
+        await open_terminal_session(mgr, "ghp_secret", "acct", "org/private", str(work_b), run_without_asking=True)
+        try:
+            s = json.loads((home_b / agentcfg.AGY_SETTINGS_REL).read_text())
+            assert s["toolPermission"] == "always-proceed"
+            await mgr.term_state.set_run_without_asking(False)
+            s2 = json.loads((home_b / agentcfg.AGY_SETTINGS_REL).read_text())
+            assert "toolPermission" not in s2
+        finally:
+            await mgr.term_state.stop(final_save=False)
     asyncio.run(go())

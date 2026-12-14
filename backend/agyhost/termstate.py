@@ -83,8 +83,9 @@ class TerminalPersistence:
         async with self._l():
             self.workdir.mkdir(parents=True, exist_ok=True)
             self.restored = await asyncio.to_thread(self._restore_sync)
-            # Always merge auto-run after restore (even on first boot, or when restored settings.json had another value)
-            await asyncio.to_thread(agentcfg.merge_agy_settings, self.home, self.run_without_asking)
+            # Re-apply auto-run if anything in ~/.gemini exists or was restored (empty accounts stay untouched until session launch)
+            if any(self.restored.values()) or (self.home / ".gemini").exists():
+                await asyncio.to_thread(agentcfg.merge_agy_settings, self.home, self.run_without_asking)
             for part in PARTS:
                 self.last_fp[part] = await asyncio.to_thread(self.fingerprint, part)
             self.log(f"terminal state restored: {self.restored}", "INFO")
@@ -169,5 +170,6 @@ async def open_terminal_session(manager, pat: str, account_id: str, data_repo: s
     manager.release_store, manager.data_store = rs, ds
     manager.term_state = st
     restored = await st.restore()
+    await asyncio.to_thread(agentcfg.merge_agy_settings, manager.home_dir, st.run_without_asking)
     st.start()
     return {"ok": True, "restored": restored, **st.status()}

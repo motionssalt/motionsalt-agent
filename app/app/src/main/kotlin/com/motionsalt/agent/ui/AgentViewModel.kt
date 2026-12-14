@@ -22,6 +22,8 @@ import com.motionsalt.agent.data.TransferItem
 import com.motionsalt.agent.data.TransferStatus
 import com.motionsalt.colabhost.ColabAccount
 import com.motionsalt.core.AgentEvent
+import com.motionsalt.core.ApiProviders
+import com.motionsalt.core.ProviderKeyRecord
 import com.motionsalt.core.ChatSummary
 import com.motionsalt.core.ConnectionPhase
 import com.motionsalt.core.DEFAULT_DATA_REPO
@@ -114,15 +116,22 @@ data class AgentUiState(
     val chatsUpdatedAtMs: Long = 0L,
     val modelsUpdatedAtMs: Long = 0L,
     val runWithoutAsking: Boolean = true,
+    val apiKeyMasks: Map<String, String> = emptyMap(),
+    val apiKeyTestingId: String? = null,
+    val apiKeyTestMessages: Map<String, Pair<Boolean, String>> = emptyMap(),
+    val apiKeysSyncStatus: String? = null,
+    val apiKeysSyncing: Boolean = false,
 )
 
 class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private val msaApp = app as MsaApp
     private val prefs = msaApp.prefs
     private val patStorage = msaApp.patStorage
+    private val apiKeysStorage = msaApp.apiKeysStorage
     private val cacheStore = msaApp.cacheStore
     private val transferManager = msaApp.transferManager
     private val ghClient = GitHubDataRepoClient()
+    private val keyTester = ProviderKeyTester()
 
     private val _ui = MutableStateFlow(
         AgentUiState(
@@ -134,6 +143,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             selectedModelId = prefs.selectedModelId.orEmpty(),
             pendingDraft = prefs.chatDraft,
             runWithoutAsking = prefs.runWithoutAsking,
+            apiKeyMasks = msaApp.apiKeysStorage.activeKeys().mapValues { ApiProviders.maskKey(it.value) },
         ),
     )
     val ui: StateFlow<AgentUiState> = _ui.asStateFlow()
@@ -236,6 +246,9 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             colabHost.selectAccount(sel)
         }
         loadAccountCaches(sel ?: "default")
+        if (patStorage.hasPat()) {
+            syncProviderKeys(silent = true)
+        }
     }
 
     private fun currentAccountKey(): String = activeAccountId?.ifBlank { "default" } ?: "default"
@@ -305,6 +318,103 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         val client = api ?: return
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { client.updateTerminalConfig(runWithoutAsking = enabled) }
+        }
+    }
+
+    private fun refreshKeyMasks(records: Map<String, ProviderKeyRecord> = apiKeysStorage.loadRecords()) {
+        val masks = records
+            .filterValues { !it.deleted && it.apiKey.isNotBlank() }
+            .mapValues { ApiProviders.maskKey(it.value.apiKey) }
+        _ui.update { it.copy(apiKeyMasks = masks) }
+    }
+
+    fun saveProviderKey(providerId: String, rawKey: String) {
+        val trimmed = rawKey.trim()
+        if (trimmed.isEmpty()) return
+        Redaction.registerSecret(trimmed)
+        runCatching {
+            val updated = apiKeysStorage.upsertKey(providerId, trimmed)
+            refreshKeyMasks(updated)
+        }.onSuccess {
+            val active = apiKeysStorage.activeKeys()
+            api?.let { c -> viewModelScope.launch(Dispatchers.IO) { runCatching { c.pushProviderKeysToBackend(active) } } }
+            syncProviderKeys(silent = false)
+        }.onFailure { e ->
+            _ui.update { it.copy(apiKeysSyncStatus = Redaction.redact(e.message ?: "Could not save key.")) }
+        }
+    }
+
+    fun deleteProviderKey(providerId: String) {
+        val updated = apiKeysStorage.deleteKey(providerId)
+        refreshKeyMasks(updated)
+        _ui.update { it.copy(apiKeyTestMessages = it.apiKeyTestMessages - providerId) }
+        val active = apiKeysStorage.activeKeys()
+        api?.let { c -> viewModelScope.launch(Dispatchers.IO) { runCatching { c.pushProviderKeysToBackend(active) } } }
+        syncProviderKeys(silent = false)
+    }
+
+    fun testProviderKey(providerId: String) {
+        val key = apiKeysStorage.activeKeys()[providerId]
+        if (key.isNullOrBlank()) {
+            _ui.update {
+                it.copy(apiKeyTestMessages = it.apiKeyTestMessages + (providerId to (false to "Add an API key first.")))
+            }
+            return
+        }
+        _ui.update { it.copy(apiKeyTestingId = providerId) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val client = api
+            val res = if (client != null) {
+                runCatching { client.testProviderKeyOnBackend(providerId, key) }
+                    .getOrElse { keyTester.testKey(providerId, key) }
+            } else {
+                keyTester.testKey(providerId, key)
+            }
+            _ui.update {
+                it.copy(
+                    apiKeyTestingId = null,
+                    apiKeyTestMessages = it.apiKeyTestMessages + (providerId to (res.ok to Redaction.redact(res.message))),
+                )
+            }
+        }
+    }
+
+    fun syncProviderKeys(silent: Boolean = false) {
+        val pat = patStorage.loadPat()
+        val repo = _ui.value.dataRepo
+        if (pat.isNullOrBlank()) {
+            if (!silent) {
+                _ui.update { it.copy(apiKeysSyncStatus = "Saved locally. Configure a GitHub PAT to sync keys with teammates.") }
+            }
+            return
+        }
+        _ui.update { it.copy(apiKeysSyncing = true, apiKeysSyncStatus = if (silent) it.apiKeysSyncStatus else "Syncing keys...") }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val local = apiKeysStorage.loadRecords()
+                val merged = ghClient.syncProviderKeys(pat, repo, local)
+                apiKeysStorage.saveRecords(merged)
+                val active = apiKeysStorage.activeKeys()
+                api?.let { c -> runCatching { c.pushProviderKeysToBackend(active) } }
+                merged
+            }.onSuccess { merged ->
+                refreshKeyMasks(merged)
+                val activeCount = merged.values.count { !it.deleted && it.apiKey.isNotBlank() }
+                _ui.update {
+                    it.copy(
+                        apiKeysSyncing = false,
+                        apiKeysSyncStatus = if (silent && activeCount == 0) it.apiKeysSyncStatus
+                        else "Synced $activeCount active key(s) with $repo.",
+                    )
+                }
+            }.onFailure { e ->
+                _ui.update {
+                    it.copy(
+                        apiKeysSyncing = false,
+                        apiKeysSyncStatus = if (silent) it.apiKeysSyncStatus else Redaction.redact(e.message ?: "Key sync failed."),
+                    )
+                }
+            }
         }
     }
 
@@ -455,6 +565,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 val termSess = client.openTerminalSession(pat, acctId, _ui.value.dataRepo, runWithoutAsking = _ui.value.runWithoutAsking)
                 note("term/session ok: creds=${termSess.hasCredentials} restored=${termSess.restored}")
                 api = client
+                val localKeys = apiKeysStorage.activeKeys()
+                if (localKeys.isNotEmpty()) {
+                    runCatching { client.pushProviderKeysToBackend(localKeys) }
+                }
                 val now = System.currentTimeMillis()
                 cacheStore.saveTermSettings(acctId, termSess, now)
                 val restoredSummary = buildList {

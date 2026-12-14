@@ -288,7 +288,7 @@
   "opencode_round": {
     "status": "in_progress",
     "started_at": "2026-12-14T11:20:30Z",
-    "current_item": "B2",
+    "current_item": "B3",
     "queue": [
       {
         "id": "A1",
@@ -336,13 +336,13 @@
         "id": "B1",
         "title": "agy auto-run (commands + file edits) via supported persistent settings merged on restore + Settings toggle on by default",
         "status": "done",
-        "notes": "agentcfg.merge_agy_settings + --dangerously-skip-permissions + --mode accept-edits (verified against wallentx agy.va39 --help in spike 49282365528); Settings 'Run commands without asking' toggle ON by default wired to /api/v1/term/session and /api/v1/term/config; PartBSettingsUiTest + pytest pass."
+        "notes": "agentcfg.merge_agy_settings + --dangerously-skip-permissions + --mode accept-edits (verified against wallentx agy.va39 --help in spike 49282365528); Settings 'Run commands without asking' toggle ON by default wired to /api/v1/term/session and /api/v1/term/config; fresh restore keeps empty account .gemini absent until open_terminal_session."
       },
       {
         "id": "B2",
         "title": "Settings screen for API keys (Google AI Studio, Groq, OpenRouter, other FreeLLMAPI providers), Keystore-encrypted + data repo synced, test button, provider links, never logged",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "15 curated pure API-key providers in ApiProviders/providers.py; encrypted on device via Android Keystore (ApiKeysKeystoreStorage), LWW synced to team.keys release in private data repo with explicit repo-sharing notice, Get key links, masked Add/Edit dialog, Test endpoint + OkHttp tester, Redaction across client & LogBuffer."
       },
       {
         "id": "B3",
@@ -385,6 +385,11 @@
         "t": "2026-12-14T12:10:00Z",
         "decision": "Pass --mode accept-edits alongside --dangerously-skip-permissions when agy --help lists --mode and accept-edits.",
         "reason": "Spike 49282365528 confirmed wallentx agy.va39 --help supports --mode (accept-edits, auto, plan) and --dangerously-skip-permissions, ensuring both file edits and commands auto-accept without prompting."
+      },
+      {
+        "t": "2026-12-14T12:20:00Z",
+        "decision": "Scope B2 to the 15 pure API-key FreeLLMAPI providers synced via `team.keys` (`api_keys.json`, LWW per provider) with explicit team-sharing notice; keep ~/.gemini untouched on empty account restore until session open.",
+        "reason": "Excludes keyless and subscription/app-login borrowing providers by design (matching B3 scope), keeps secrets Android Keystore-encrypted locally and redacted everywhere, and preserves test_term_state_files account isolation invariant."
       }
     ],
     "known_issues": []
