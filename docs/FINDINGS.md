@@ -85,3 +85,6 @@ Decision: drive agy through **ACP** (structured tool_call/tool_call_update, sess
 ## 2026-12-14T01:32:06Z Fix Round 1 — F2: WebView failure visibility and retry
 - Kept the notebook schema, exact-size WebView host and allow-list fixes from 1.0.9. Their defects are documented above; the exact trigger of the intermittent signed-in header-only page has not been reproduced. Main-frame network/HTTP failures previously had no app error or retry banner, and console/load diagnostics were absent.
 - Logcat tag `ColabHost` records only failure class, code, frame, or console warning/error category and line. It does not write raw console text, URLs or error descriptions. Non-main-frame failures are diagnostic only; main-frame failures clear loading and show Retry, which reloads in the existing profile. Verification pending in Android CI.
+
+## 2026-12-14T01:33:58Z F2 — CI iteration
+- Android run 49192339176 could not compile the test fixture: `WebResourceError` has a package-private constructor. Regression now drives Android’s public `WebResourceResponse` through the actual WebViewClient HTTP callback, which shares the main-frame failure handler with the network callback. No production change was required for this failure.

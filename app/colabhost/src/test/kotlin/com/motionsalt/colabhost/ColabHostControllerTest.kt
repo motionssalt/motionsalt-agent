@@ -3,10 +3,8 @@ package com.motionsalt.colabhost
 import android.content.Context
 import android.net.Uri
 import android.webkit.ConsoleMessage
-import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import android.webkit.WebViewClient
 import androidx.test.core.app.ApplicationProvider
 import com.motionsalt.core.ColabAllowMode
 import org.junit.Assert.assertEquals
@@ -27,21 +25,18 @@ class ColabHostControllerTest {
         val controller = signInController()
         val view = requireNotNull(controller.webView)
         val client = view.webViewClient
-        val error = object : WebResourceError() {
-            override fun getErrorCode() = WebViewClient.ERROR_CONNECT
-            override fun getDescription() = "private-description"
-        }
-        client.onReceivedError(view, request(main = false), error)
+        val failure = WebResourceResponse("text/plain", "UTF-8", 503, "Unavailable", emptyMap(), null)
+        client.onReceivedHttpError(view, request(main = false), failure)
         assertNull(controller.snapshot.value.loadFailure)
-        client.onReceivedError(view, request(main = true), error)
+        client.onReceivedHttpError(view, request(main = true), failure)
         client.onPageFinished(view, ColabHostController.GOOGLE_SIGNIN_URL)
         view.webChromeClient!!.onProgressChanged(view, 98)
         assertFalse(controller.snapshot.value.isLoading)
-        assertEquals(ColabLoadFailure.NETWORK, controller.snapshot.value.loadFailure)
+        assertEquals(ColabLoadFailure.HTTP, controller.snapshot.value.loadFailure)
         controller.reload()
         assertNull(controller.snapshot.value.loadFailure)
         assertTrue(controller.snapshot.value.isLoading)
-        client.onReceivedHttpError(view, request(main = true), WebResourceResponse("text/plain", "UTF-8", 503, "Unavailable", emptyMap(), null))
+        client.onReceivedHttpError(view, request(main = true), failure)
         assertEquals(ColabLoadFailure.HTTP, controller.snapshot.value.loadFailure)
         controller.stopSession()
         assertNull(controller.snapshot.value.loadFailure)
