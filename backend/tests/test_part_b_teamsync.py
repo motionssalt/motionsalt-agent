@@ -102,7 +102,7 @@ def test_two_live_runtimes_share_state_presence_and_lose_nothing_end_to_end(tmp_
     rs = FakeGitHubStore()
     pat = "github_pat_team_secret"
     # Pre-seed team.keys so both runtimes receive shared provider keys
-    teamkeys.save_team_keys(rs, {"groq": teamkeys.KeyRecord("groq", "gsk_team_shared", 100)})
+    teamkeys.sync_team_keys(rs, {"groq": {"key": "gsk_team_shared", "updated_at": 100, "deleted": False}})
 
     def mk_runtime(tag: str):
         base = tmp_path / tag
