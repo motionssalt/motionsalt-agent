@@ -95,6 +95,31 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T01:15:30Z",
-  "last_session_note": "Fixed Colab WebView cell rendering + notebook form metadata, replaced app icon with original MOTIONSALT Agent adaptive/monochrome design, added notebook & icon tests, and released app-v1.0.9 (run 49189974723)."
+  "last_updated": "2026-12-14T01:23:38Z",
+  "last_session_note": "Started fix_round_1 queue (F1, F2, F3).",
+  "fix_round_1": {
+    "status": "in_progress",
+    "current_item": "F1",
+    "started_at": "2026-12-14T01:23:38Z",
+    "queue": [
+      {
+        "id": "F1",
+        "title": "Tunnel fails to open (blocker)",
+        "status": "in_progress",
+        "notes": ""
+      },
+      {
+        "id": "F2",
+        "title": "Notebook cell sometimes does not render",
+        "status": "pending",
+        "notes": ""
+      },
+      {
+        "id": "F3",
+        "title": "App icon",
+        "status": "pending",
+        "notes": ""
+      }
+    ]
+  }
 }
