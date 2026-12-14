@@ -1,0 +1,19 @@
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/uvicorn/protocols/websockets/websockets_impl.py:41: UvicornDeprecationWarning: The `websockets` implementation is deprecated, and `--ws websockets` will point at the `websockets-sansio` implementation in a future release. Use `--ws websockets-sansio` or `--ws auto` to switch now.
+  warnings.warn(
+Opening tunnel with Cloudflare (HTTP/2) (attempt 1/8)...
+Tunnel ready via Cloudflare (HTTP/2).
+KEEPALIVE=120 provider=cloudflared
+--- after idle 0s
+[  0.0s] health ->  ok=False body='\n000 0curl: (6) Could not resolve host: tournament-skins-joke-rehab.trycloudflare.com'
+--- after idle 3s
+[  0.0s] health ->  ok=False body='\n000 0curl: (6) Could not resolve host: tournament-skins-joke-rehab.trycloudflare.com'
+--- after idle 8s
+[  0.0s] health ->  ok=False body='\n000 0curl: (6) Could not resolve host: tournament-skins-joke-rehab.trycloudflare.com'
+--- after idle 20s
+[  0.0s] health ->  ok=False body='\n000 0curl: (6) Could not resolve host: tournament-skins-joke-rehab.trycloudflare.com'
+--- after idle 40s
+[  0.3s] health -> 200 2 ok=True body='{"ok":true,"session_id":"soak","uptime_s":85.5,"agy_version":"agy 1.5.30-soak","restarts":0,"last_error":""}'
+--- after idle 100s
+[  0.4s] health -> 200 2 ok=True body='{"ok":true,"session_id":"soak","uptime_s":185.8,"agy_version":"agy 1.5.30-soak","restarts":0,"last_error":""}'
+RESULT keepalive=120 failures=4
+EXIT 1
