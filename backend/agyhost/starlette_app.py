@@ -274,7 +274,6 @@ def create_starlette_app(
         finally:
             for t in tasks:
                 t.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
             sess.unsubscribe(q)
             try:
                 await websocket.close()
