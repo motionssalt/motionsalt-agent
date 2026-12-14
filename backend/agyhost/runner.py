@@ -46,8 +46,13 @@ def _ensure_qemu_arm64_runtime(timeout: int = 300) -> str:
     if qemu and _ARM64_LOADER.exists():
         return qemu
     apt_prefix = "sudo -n " if (hasattr(os, "geteuid") and os.geteuid() != 0 and shutil.which("sudo")) else ""
+    update_cmd = (
+        f"({apt_prefix}apt-get update -qq || "
+        f"([ -f /etc/apt/sources.list.d/ubuntu.sources ] && {apt_prefix}apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-) || "
+        f"{apt_prefix}apt-get update -qq -o Dir::Etc::sourceparts=-)"
+    )
     proc = subprocess.run(
-        ["bash", "-lc", f"{apt_prefix}apt-get update -qq && {apt_prefix}apt-get install -y -qq qemu-user-static libc6-arm64-cross"],
+        ["bash", "-lc", f"{update_cmd} && {apt_prefix}apt-get install -y -qq --no-install-recommends qemu-user-static libc6-arm64-cross"],
         capture_output=True,
         text=True,
         timeout=timeout,

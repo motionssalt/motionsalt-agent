@@ -67,7 +67,9 @@ def ensure_opencode_installed(
     req = urllib.request.Request(url, headers={"User-Agent": "MOTIONSALT-Agent/1.0"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         blob = resp.read(350_000_000)
-    tmp_bin = Path(tempfile.mkstemp(prefix="opencode-", dir=str(target_dir))[1])
+    tmp_fd, tmp_path = tempfile.mkstemp(prefix="opencode-", dir=str(target_dir))
+    os.close(tmp_fd)
+    tmp_bin = Path(tmp_path)
     found = False
     try:
         with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tf:

@@ -288,3 +288,9 @@ Intent: implement Part A (A2-A7) systematically, keeping all WebView/scrollback 
   - Custom `@ai-sdk/openai-compatible` model entries require `"tool_call": true` for OpenCode to advertise `edit`, `write`, `shell`, etc.
   - Shell tool name in `v2.5.1` is `"shell"` (`{"command": ...}`) and edit tool is `"edit"` (`{"path", "oldString", "newString"}`).
   - Added `backend/agyhost/opencode.py`, updated `snap.py`, `agentcfg.py`, `terminal.py`, `runner.py`, `termstate.py`, `server.py`, `colab.py`, and Android UI (`AppPrefs`, `AgentApiClient`, `AgentViewModel`, `TerminalWebViewController`, `HomeAndSettingsScreens`, `TerminalScreen`) with an agent switcher (`Antigravity` vs `OpenCode`) and `test_part_b_opencode.py` + `PartBAgentSwitcherTest.kt`.
+
+## 2026-12-14T12:38:00Z Fix CI failures from B4 commit (`b35d64b`)
+- `opencode.py`: closed file descriptor returned by `tempfile.mkstemp(...)` before `os.replace`, fixing `OSError: [Errno 26] Text file busy` in `test_opencode_real_edits_file_and_runs_command_without_prompt`.
+- `server.py`: added `agent: str = "agy"` (plus `teammate` and `runtime_id` for B7) to `SessionInitReq`, fixing HTTP 400 (`AttributeError` on `req.agent`) in `test_session_route_saves_on_shutdown_and_restores_on_new_runtime`.
+- `HomeAndSettingsScreens.kt`: replaced `AlertDialog` for API key entry with an in-window modal `Surface` scrim inside `SettingsScreenContent`, avoiding Robolectric `Dialog` window `AppNotIdleException` in `PartBApiKeysTest`.
+- `runner.py`: added Ubuntu-sources fallback for `apt-get update` in `_ensure_qemu_arm64_runtime` so broken 3rd-party apt repos (e.g. `packages.microsoft.com` 403 on GitHub Actions) do not block `qemu-user-static` installation.

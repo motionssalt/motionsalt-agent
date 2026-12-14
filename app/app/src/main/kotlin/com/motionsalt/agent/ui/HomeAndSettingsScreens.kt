@@ -3,8 +3,11 @@ package com.motionsalt.agent.ui
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -48,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -420,6 +426,7 @@ fun SettingsScreenContent(
     var editingProvider by remember { mutableStateOf<ApiProviderSpec?>(null) }
     var keyDraft by remember { mutableStateOf("") }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -729,11 +736,37 @@ fun SettingsScreenContent(
     }
 
     editingProvider?.let { spec ->
-        AlertDialog(
-            onDismissRequest = { editingProvider = null },
-            title = { Text("${spec.name} API key") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.55f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { editingProvider = null },
+                )
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                tonalElevation = 6.dp,
+                shadowElevation = 12.dp,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("${spec.name} API key", style = MaterialTheme.typography.headlineSmall)
                     Text(
                         "One key per provider. Stored encrypted on this device and synced with ${ui.dataRepo}.",
                         style = MaterialTheme.typography.bodySmall,
@@ -747,34 +780,34 @@ fun SettingsScreenContent(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val value = keyDraft.trim()
-                        editingProvider = null
-                        keyDraft = ""
-                        if (value.isNotEmpty()) {
-                            onSaveProviderKey(spec.id, value)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = { onOpenUrl(spec.keyUrl) }) {
+                            Text("Get key")
                         }
-                    },
-                    enabled = keyDraft.trim().isNotEmpty(),
-                ) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { onOpenUrl(spec.keyUrl) }) {
-                        Text("Get key")
+                        TextButton(onClick = { editingProvider = null }) {
+                            Text("Cancel")
+                        }
+                        Button(
+                            onClick = {
+                                val value = keyDraft.trim()
+                                editingProvider = null
+                                keyDraft = ""
+                                if (value.isNotEmpty()) {
+                                    onSaveProviderKey(spec.id, value)
+                                }
+                            },
+                            enabled = keyDraft.trim().isNotEmpty(),
+                        ) {
+                            Text("Save")
+                        }
                     }
-                    TextButton(onClick = { editingProvider = null }) {
-                        Text("Cancel")
-                    }
                 }
-            },
-        )
+            }
+        }
+    }
     }
 }
 

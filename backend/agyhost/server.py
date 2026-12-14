@@ -23,6 +23,9 @@ class SessionInitReq(BaseModel):
     account_id: str
     data_repo: str = "motionssalt/motionsalt-agent-data"
     run_without_asking: bool = True
+    agent: str = "agy"
+    teammate: str = ""
+    runtime_id: str = ""
 
 
 class TermConfigReq(BaseModel):
