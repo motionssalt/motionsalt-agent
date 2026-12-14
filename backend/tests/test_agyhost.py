@@ -274,8 +274,7 @@ class AgyHostTest(unittest.TestCase):
                 snap.safe_extract(str(bad_tgz), d / "out")
 
     def test_parse_models(self):
-        m = parse_models_output("gemini-4-neon-high  Gemini 4 High
-gemini-3.5-flash  Flash")
+        m = parse_models_output("gemini-4-neon-high  Gemini 4 High\ngemini-3.5-flash  Flash")
         self.assertEqual([x["id"] for x in m], ["gemini-4-neon-high", "gemini-3.5-flash"])
 
     def test_end_to_end_login_save_restore_chat_and_runtime_restart(self):

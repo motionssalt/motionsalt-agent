@@ -604,12 +604,8 @@ class AgentSessionManager:
 
         prompt_text = text
         if atts:
-            refs = "
-".join(f"- .attachments/{a}" for a in atts)
-            prompt_text = f"{text}
-
-Attached files in workspace:
-{refs}"
+            refs = "\n".join(f"- .attachments/{a}" for a in atts)
+            prompt_text = f"{text}\n\nAttached files in workspace:\n{refs}"
 
         reason = "completed"
         try:
@@ -661,8 +657,7 @@ Attached files in workspace:
             try:
                 obj = json.loads(raw)
             except ValueError:
-                ev = {"t": "text", "text": raw + "
-"}
+                ev = {"t": "text", "text": raw + "\n"}
                 chat.events.append(ev)
                 await self.broadcast(ev)
                 continue
