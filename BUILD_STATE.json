@@ -96,8 +96,8 @@
     "Background keep-alive under Android Doze / screen-off behavior depends on device OEM battery policy and must be tested on a physical phone."
   ],
   "deployment": {
-    "release_tag": "app-v1.0.12",
-    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.12",
+    "release_tag": "app-v1.0.13",
+    "release_url": "https://github.com/motionssalt/motionsalt-agent/releases/tag/app-v1.0.13",
     "secrets_expected": [
       "KEYSTORE_B64",
       "KEYSTORE_PASSWORD",
@@ -105,8 +105,8 @@
       "KEY_PASSWORD"
     ]
   },
-  "last_updated": "2026-12-14T01:49:46Z",
-  "last_session_note": "Fix round 1 complete: published and independently verified app-v1.0.12 across four signed APKs.",
+  "last_updated": "2026-12-14T02:11:26Z",
+  "last_session_note": "Fix round 2 complete: G0-G3 verified; app-v1.0.13 released.",
   "fix_round_1": {
     "status": "completed",
     "current_item": null,
@@ -135,35 +135,47 @@
     "release_run": "https://github.com/motionssalt/motionsalt-agent/actions/runs/49192774993"
   },
   "fix_round_2": {
-    "status": "in_progress",
-    "current_item": "G0",
+    "status": "completed",
+    "current_item": null,
     "started_at": "2026-12-14T01:49:46Z",
     "queue": [
       {
         "id": "G0",
         "title": "Earlier items (tunnel 429, Colab cell render, icon)",
-        "status": "in_progress",
-        "notes": ""
+        "status": "done",
+        "notes": "Verified from round 1 and still in place: (a) 429 backoff + Pinggy/localhost.run fallbacks (tunnel-smoke run 49196240207 green: simulated 429 -> real fallback); (b) WebView errors logged sanitized with Retry; (c) distinct Agent adaptive+themed icon gated in release (launcher check). This round also hardened readiness: a brand-new tunnel hostname can fail DNS for a few seconds, which broke tunnel-smoke 49195367486 and would have aborted a real connect; check_backend_with_retry (8 tries, 4s) added to colab.py, smoke script retries too."
       },
       {
         "id": "G1",
         "title": "Backend requests fail through tunnel (blocker)",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Root causes: (1) ReleaseStore(tok, repo) args swapped in AgentSessionManager default factory -> GET /repos/<PAT> 404; (2) backend returned 502 for upstream errors and Cloudflare replaced it with its 'origin returned an invalid or incomplete response' page. Fixed with 424 JSON + middleware, PAT redaction, health-check before Connected card (now with retry), watchdog restart, /api/v1/log + last_error, plain-language errors with Copy log in app. Reproduced with real agy + real tunnel (run 49195099965); regression tests in backend/tests/test_g1_backend_errors.py (23 backend tests pass, Actions 49196240149). Released in app-v1.0.13."
       },
       {
         "id": "G2",
         "title": "Antigravity sign-in flow",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "agy sign-in exists: `agy login --no-browser` prints a Google URL then waits for a code or callback URL. App already checks login state after init (restored from data repo or not), shows the sign-in card (open link, paste code, confirm, login saved via auth.tgz), and loads models after sign-in. Signed-out `agy models` printed 'Fetching available models...' which became a fake model; fixed. Verified against REAL agy 1.5.30 in Actions run 49196572041 (scripts/g2_signin.py): URL shape, bad code -> friendly message, callback without code -> clean error, new link after failure, backend stays healthy. UNTESTED (needs Victor's Google account): real code exchange, token file layout, saving/restoring auth for a real login, authenticated model list."
       },
       {
         "id": "G3",
         "title": "Way back to chats",
-        "status": "pending",
-        "notes": ""
+        "status": "done",
+        "notes": "Root cause: no navigation path existed besides rerunning Colab. Added Open chats per account, Return to chat for live sessions, offline history read from the data repo with stored PAT, send offers to connect, never a second runtime while one is alive. Pure rules in SessionNavigation.kt with tests in G123Test (leave/return connected and not connected, other account offline, no second runtime). Android CI 49195940484 passed; released app-v1.0.13."
       }
     ],
-    "decisions": []
+    "decisions": [
+      {
+        "t": "2026-12-14T02:11:26Z",
+        "decision": "Did not rebuild the APK for the readiness-retry change.",
+        "reason": "The notebook downloads backend/ from the repo at run time, so backend fixes reach the phone without a new app version; app-v1.0.13 already contains the G1-G3 app changes."
+      },
+      {
+        "t": "2026-12-14T02:11:26Z",
+        "decision": "Log publisher retries on 409/422 races.",
+        "reason": "Parallel workflows write to the same ci-logs branch; the G2 log was lost once."
+      }
+    ],
+    "completed_at": "2026-12-14T02:11:26Z"
   }
 }
