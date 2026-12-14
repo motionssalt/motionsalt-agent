@@ -173,6 +173,12 @@
         "title": "Evidence 1.0.13: diagnostics without backend, Show Colab, Disconnect",
         "status": "done",
         "notes": "Cell diagnostics panel + Copy log + local/public self-checks (c070d27) already in repo, unreleased because release step failed on run 14. Added Show Colab and Disconnect and stop runtime buttons (Home + chat strip) that need no backend; release step now logs and retries. Verified: Android CI green on fd45975, signed release app-v1.0.15 published. Not verified on a phone."
+      },
+      {
+        "id": "G5",
+        "title": "Sign-in fails: agy rejects `login --no-browser`",
+        "status": "done",
+        "notes": "Root cause: login over pipes with a subcommand the live agy read as a prompt. Fix: pty-driven menu route + fallback, tests with strict fake agy, real-agy CI run 49233575508 green. Real successful sign-in untested."
       }
     ],
     "decisions": [
