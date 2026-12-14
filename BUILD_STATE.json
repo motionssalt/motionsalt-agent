@@ -171,8 +171,8 @@
       {
         "id": "G4",
         "title": "Evidence 1.0.13: diagnostics without backend, Show Colab, Disconnect",
-        "status": "in_progress",
-        "notes": "Cell diagnostics panel + Copy log + local/public self-checks (c070d27) already in repo, unreleased because release step failed on run 14. Added Show Colab and Disconnect and stop runtime buttons (Home + chat strip) that need no backend; release step now logs and retries."
+        "status": "done",
+        "notes": "Cell diagnostics panel + Copy log + local/public self-checks (c070d27) already in repo, unreleased because release step failed on run 14. Added Show Colab and Disconnect and stop runtime buttons (Home + chat strip) that need no backend; release step now logs and retries. Verified: Android CI green on fd45975, signed release app-v1.0.15 published. Not verified on a phone."
       }
     ],
     "decisions": [
