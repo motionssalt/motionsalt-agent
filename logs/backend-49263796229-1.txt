@@ -1,0 +1,94 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /opt/hostedtoolcache/Python/3.12.16/x64/bin/python
+cachedir: .pytest_cache
+rootdir: /home/runner/work/motionsalt-agent/motionsalt-agent
+plugins: timeout-2.4.0, anyio-4.16.0
+collecting ... collected 61 items
+
+backend/tests/test_agyhost.py::AgyHostTest::test_colab_run_kills_stale_and_shows_failed_providers_on_error PASSED [  1%]
+backend/tests/test_agyhost.py::AgyHostTest::test_connection_code_and_auth PASSED [  3%]
+backend/tests/test_agyhost.py::AgyHostTest::test_end_to_end_login_save_restore_chat_and_runtime_restart PASSED [  4%]
+backend/tests/test_agyhost.py::AgyHostTest::test_every_endpoint_requires_per_session_token PASSED [  6%]
+backend/tests/test_agyhost.py::AgyHostTest::test_parse_models PASSED     [  8%]
+backend/tests/test_agyhost.py::AgyHostTest::test_safe_extract_rejects_traversal PASSED [  9%]
+backend/tests/test_agyhost.py::AgyHostTest::test_store_round_trip_account_separation_and_safe_replace PASSED [ 11%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_any_502_504_from_a_handler_is_rewritten PASSED [ 13%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_default_factory_puts_repo_in_url_and_token_in_header PASSED [ 14%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_github_failure_is_424_json_never_502_and_hides_pat PASSED [ 16%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_selfcheck_detects_html_error_page PASSED [ 18%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_selfcheck_passes_on_real_app PASSED [ 19%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_signed_out_models_output_is_not_a_model PASSED [ 21%]
+backend/tests/test_g1_backend_errors.py::test_readiness_retries_then_succeeds PASSED [ 22%]
+backend/tests/test_g1_backend_errors.py::test_readiness_gives_up_with_last_problems PASSED [ 24%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_connected_requires_terminal_websocket_check PASSED [ 26%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_connected_shows_checks_log_and_copy_button_without_secrets PASSED [ 27%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_copy_button_present_on_panel PASSED [ 29%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_local_failure_is_reported_before_any_tunnel PASSED [ 31%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_public_failure_card_has_stage_log_and_copy PASSED [ 32%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_snapshot_reports_dead_server_and_tunnel PASSED [ 34%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_websocket_failure_blocks_connected_card PASSED [ 36%]
+backend/tests/test_g2_login.py::test_menu_flow_gets_link_then_signs_in PASSED [ 37%]
+backend/tests/test_g2_login.py::test_rejected_login_subcommand_is_not_what_we_run_first PASSED [ 39%]
+backend/tests/test_g2_login.py::test_fallback_to_login_subcommand_when_menu_missing PASSED [ 40%]
+backend/tests/test_g2_login.py::test_all_strategies_rejected_gives_plain_error PASSED [ 42%]
+backend/tests/test_g2_login.py::test_wrong_code_reports_google_rejection_and_stays_signed_out PASSED [ 44%]
+backend/tests/test_g2_login.py::test_find_url_prefers_osc8_and_rejects_truncated PASSED [ 45%]
+backend/tests/test_g2_login.py::test_menu_with_cloud_project_option_picks_google_account PASSED [ 47%]
+backend/tests/test_g2_login.py::test_menu_parsing_and_keys PASSED        [ 49%]
+backend/tests/test_g2_login.py::test_failure_message_includes_menu_seen PASSED [ 50%]
+backend/tests/test_g2_login.py::test_first_run_model_confirm_screen_is_accepted PASSED [ 52%]
+backend/tests/test_g2_login.py::test_navigation_hints_are_not_errors PASSED [ 54%]
+backend/tests/test_g2_login.py::test_status_works_when_login_subcommand_is_unsupported PASSED [ 55%]
+backend/tests/test_g2_login.py::test_onboarding_wizard_screens_before_menu_are_passed PASSED [ 57%]
+backend/tests/test_g2_login.py::test_setup_screens_after_token_are_finished_before_agy_is_killed PASSED [ 59%]
+backend/tests/test_notebook.py::NotebookValidityTest::test_colab_notebook_is_valid_and_has_launch_cell PASSED [ 60%]
+backend/tests/test_term_state_files.py::test_round_trip_credentials_conversations_workdir PASSED [ 62%]
+backend/tests/test_term_state_files.py::test_refreshed_token_is_saved_and_accounts_stay_separate PASSED [ 63%]
+backend/tests/test_term_state_files.py::test_restore_never_overwrites_live_workdir PASSED [ 65%]
+backend/tests/test_term_state_files.py::test_public_repo_refused_and_pat_not_leaked PASSED [ 67%]
+backend/tests/test_term_state_files.py::test_session_route_saves_on_shutdown_and_restores_on_new_runtime PASSED [ 68%]
+backend/tests/test_term_state_files.py::test_files_upload_list_download_and_escape_attempts PASSED [ 70%]
+backend/tests/test_term_state_files.py::test_upload_types_the_path_into_the_running_terminal PASSED [ 72%]
+backend/tests/test_term_state_files.py::test_termfiles_helpers PASSED    [ 73%]
+backend/tests/test_terminal.py::test_input_and_output_roundtrip PASSED   [ 75%]
+backend/tests/test_terminal.py::test_resize_reaches_program PASSED       [ 77%]
+backend/tests/test_terminal.py::test_reconnect_keeps_running_process_and_replays PASSED [ 78%]
+backend/tests/test_terminal.py::test_exit_code_then_fresh_process_on_next_connect PASSED [ 80%]
+backend/tests/test_terminal.py::test_websocket_requires_token PASSED     [ 81%]
+backend/tests/test_terminal.py::test_ring_buffer_limits_replay PASSED    [ 83%]
+backend/tests/test_terminal.py::test_tmux_survives_backend_restart PASSED [ 85%]
+backend/tests/test_tunnel.py::TunnelTests::test_429_cloudflared_only_respects_retry_after_cooldown PASSED [ 86%]
+backend/tests/test_tunnel.py::TunnelTests::test_429_does_not_hammer_cloudflare_in_round_two PASSED [ 88%]
+backend/tests/test_tunnel.py::TunnelTests::test_429_skips_quic_and_reaches_fallback PASSED [ 90%]
+backend/tests/test_tunnel.py::TunnelTests::test_default_chain_has_cloudflared_and_account_free_ssh_fallbacks PASSED [ 91%]
+backend/tests/test_tunnel.py::TunnelTests::test_failure_card_shows_providers_tried_and_redacts_secrets PASSED [ 93%]
+backend/tests/test_tunnel.py::TunnelTests::test_rate_limit_classification_and_retry_after PASSED [ 95%]
+backend/tests/test_tunnel.py::TunnelTests::test_registry_kills_stale_tunnel_processes_on_rerun PASSED [ 96%]
+backend/tests/test_tunnel.py::TunnelTests::test_selfcheck_falls_back_to_public_dns_on_gaierror PASSED [ 98%]
+backend/tests/test_tunnel.py::TunnelTests::test_trycloudflare_uses_public_dns_first_to_avoid_negative_cache PASSED [100%]
+
+=============================== warnings summary ===============================
+../../../../../opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+backend/tests/test_agyhost.py::AgyHostTest::test_colab_run_kills_stale_and_shows_failed_providers_on_error
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/websockets/legacy/__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
+    warnings.warn(  # deprecated in 14.0 - 2024-11-09
+
+backend/tests/test_agyhost.py::AgyHostTest::test_colab_run_kills_stale_and_shows_failed_providers_on_error
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/uvicorn/protocols/websockets/websockets_impl.py:41: UvicornDeprecationWarning: The `websockets` implementation is deprecated, and `--ws websockets` will point at the `websockets-sansio` implementation in a future release. Use `--ws websockets-sansio` or `--ws auto` to switch now.
+    warnings.warn(
+
+backend/tests/test_agyhost.py: 2 warnings
+backend/tests/test_g2_login.py: 12 warnings
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/pty.py:95: DeprecationWarning: This process (pid=2646) is multi-threaded, use of forkpty() may lead to deadlocks in the child.
+    pid, fd = os.forkpty()
+
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_connected_requires_terminal_websocket_check
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_connected_shows_checks_log_and_copy_button_without_secrets
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/websockets/legacy/server.py:1168: DeprecationWarning: remove second argument of ws_handler
+    warnings.warn("remove second argument of ws_handler", DeprecationWarning)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 61 passed, 19 warnings in 38.10s =======================
