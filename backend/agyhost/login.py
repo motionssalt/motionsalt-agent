@@ -217,6 +217,7 @@ class LoginSession:
                 last_status = loop.time()
                 if await status_ok(self.agy, self.env):
                     self.ok = True
+                    await self._settle()
                     self._kill()
                     self.done.set()
                     return True, None
@@ -231,6 +232,31 @@ class LoginSession:
         self.error = "Google did not confirm in time. Last screen: " + " | ".join(self._tail()[-3:])[:300]
         await self.cancel()
         return False, self.error
+
+    async def _settle(self, max_seconds=15, quiet_seconds=3.0):
+        """The token is saved before agy's first-run setup ("[Next]", "enter Confirm") finishes. Killing agy there left
+        an account that answers "no valid license (#3501)", so walk the setup screens to the end first."""
+        loop = asyncio.get_running_loop()
+        end = loop.time() + max_seconds
+        quiet_since = loop.time()
+        seen = len(CONFIRM_RE.findall(clean(self.raw)))
+        presses = 0
+        while loop.time() < end and self._alive() and presses < 8:
+            data = await self._read_some()
+            if data is None:
+                return
+            if data:
+                quiet_since = loop.time()
+            n = len(CONFIRM_RE.findall(clean(self.raw)))
+            if n > seen:
+                seen = n
+                presses += 1
+                os.write(self.fd, b"\r")
+                quiet_since = loop.time()
+                await asyncio.sleep(1.0)
+            elif loop.time() - quiet_since >= quiet_seconds:
+                return
+            await asyncio.sleep(0.3)
 
     async def cancel(self):
         if self._timeout:

@@ -123,6 +123,10 @@ class AgentApiClient(
         return res.getString("url")
     }
 
+    fun logout() {
+        execJson(reqBuilder("/api/v1/auth/logout").post("{}".toRequestBody(jsonMedia)).build())
+    }
+
     fun submitLogin(code: String): Pair<Boolean, String?> {
         val body = JSONObject().put("code", code).toString().toRequestBody(jsonMedia)
         val res = execJson(reqBuilder("/api/v1/auth/login/submit").post(body).build())

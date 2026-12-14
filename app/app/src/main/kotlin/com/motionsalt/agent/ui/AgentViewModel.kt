@@ -428,6 +428,30 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Antigravity said the saved login has no license: clear it on the runtime and run the sign-in flow again. */
+    fun signInAgain() {
+        val client = api ?: run {
+            _ui.update { it.copy(connectOffer = true, errorText = "Connect to Colab first, then tap Sign in again.") }
+            return
+        }
+        note("user: sign in again (logout + new sign-in)")
+        _ui.update {
+            it.copy(
+                phase = ConnectionPhase.NeedsAntigravitySignIn,
+                statusText = "Signing out of Antigravity...",
+                loginUrl = null,
+                loginError = null,
+                errorText = null,
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { client.logout() }.onFailure { note("logout failed: ${it.message}") }
+            runCatching { client.startLogin() }
+                .onSuccess { url -> _ui.update { it.copy(loginUrl = url, statusText = "Antigravity sign-in required") } }
+                .onFailure { e -> _ui.update { it.copy(loginError = friendly(e)) } }
+        }
+    }
+
     fun refreshLoginUrl() {
         val client = api ?: return
         _ui.update { it.copy(loginError = null, statusText = "Generating sign-in link...") }

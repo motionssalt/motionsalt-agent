@@ -295,6 +295,7 @@ class AgentSessionManager:
         for p in snap.auth_files(self.home_dir):
             p.unlink(missing_ok=True)
         self._last_auth_fp = ""
+        self.cached_models = []
         if self.acp:
             await self.acp.close()
             self.acp = None

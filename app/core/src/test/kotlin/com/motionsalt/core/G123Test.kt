@@ -84,4 +84,10 @@ class G123Test {
         assertEquals(ShowColabAction.RevealBrowser, SessionNavigation.showColabAction(true))
         assertEquals(ShowColabAction.ReopenForAccount, SessionNavigation.showColabAction(false))
     }
+
+    @Test fun licenseErrorIsRecognised() {
+        assertTrue(LicenseError.matches("\u26A0 You do not have a valid license of this product. Please contact your administrator (#3501)"))
+        assertTrue(LicenseError.matches("error #3501"))
+        assertFalse(LicenseError.matches("Hello! How can I help?"))
+    }
 }

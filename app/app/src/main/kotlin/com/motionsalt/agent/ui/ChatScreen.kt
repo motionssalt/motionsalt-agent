@@ -358,6 +358,7 @@ fun ChatScreen(
                             onPermissionChoice = { reqId, optId, optName ->
                                 vm.answerPermission(reqId, optId, optName)
                             },
+                            onSignInAgain = { vm.signInAgain() },
                         )
                     }
                 }
@@ -684,6 +685,7 @@ private fun AntigravitySignInCard(
 fun TimelineItemView(
     item: TimelineItem,
     onPermissionChoice: (reqId: String, optionId: String?, optionName: String) -> Unit,
+    onSignInAgain: (() -> Unit)? = null,
 ) {
     when (item) {
         is TimelineItem.UserBubble -> {
@@ -718,11 +720,21 @@ fun TimelineItemView(
                 tonalElevation = 1.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = item.text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(14.dp),
-                )
+                Column {
+                    Text(
+                        text = item.text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(14.dp),
+                    )
+                    if (onSignInAgain != null && com.motionsalt.core.LicenseError.matches(item.text)) {
+                        Text(
+                            "Antigravity does not accept the saved sign-in. Signing in again usually fixes it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                        )
+                        TextButton(onClick = onSignInAgain, modifier = Modifier.padding(horizontal = 6.dp)) { Text("Sign in again") }
+                    }
+                }
             }
         }
 

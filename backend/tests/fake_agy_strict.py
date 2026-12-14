@@ -60,5 +60,10 @@ if os.environ.get("FAKE_POST_LOGIN") == "confirm":
     sys.stdin.readline()
 auth.parent.mkdir(parents=True, exist_ok=True)
 auth.write_text(json.dumps({"access_token": "tok-fake"}))
+if os.environ.get("FAKE_POST_LOGIN") == "late-wizard":
+    time.sleep(1.5)
+    print("\x1b[2K ↑/↓ Navigate · enter Confirm\r\nGemini 4 Hydrogen · high", flush=True)
+    sys.stdin.readline()
+    (home / ".gemini" / "onboarded").write_text("1")
 print("Signed in. Starting session...", flush=True)
 time.sleep(60)

@@ -134,3 +134,15 @@ def test_onboarding_wizard_screens_before_menu_are_passed(tmp_path):
         assert "state=" in url
         await s.cancel()
     run(go())
+
+
+def test_setup_screens_after_token_are_finished_before_agy_is_killed(tmp_path):
+    """#3501 'no valid license' followed a sign-in whose first-run setup was cut short."""
+    async def go():
+        e = env(tmp_path); e["FAKE_POST_LOGIN"] = "late-wizard"
+        s = login.LoginSession(FAKE, e)
+        await s.start(timeout=20)
+        ok, err = await s.submit("4/0AGoodCode", timeout=30)
+        assert ok, err
+        assert (tmp_path / ".gemini" / "onboarded").exists()
+    run(go())
