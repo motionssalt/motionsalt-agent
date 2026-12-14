@@ -1,0 +1,407 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /opt/hostedtoolcache/Python/3.12.16/x64/bin/python
+cachedir: .pytest_cache
+rootdir: /home/runner/work/motionsalt-agent/motionsalt-agent
+plugins: anyio-4.16.0, timeout-2.4.0
+collecting ... collected 67 items
+
+backend/tests/test_agyhost.py::AgyHostTest::test_colab_run_kills_stale_and_shows_failed_providers_on_error PASSED [  1%]
+backend/tests/test_agyhost.py::AgyHostTest::test_connection_code_and_auth PASSED [  2%]
+backend/tests/test_agyhost.py::AgyHostTest::test_end_to_end_login_save_restore_chat_and_runtime_restart PASSED [  4%]
+backend/tests/test_agyhost.py::AgyHostTest::test_every_endpoint_requires_per_session_token PASSED [  5%]
+backend/tests/test_agyhost.py::AgyHostTest::test_parse_models PASSED     [  7%]
+backend/tests/test_agyhost.py::AgyHostTest::test_safe_extract_rejects_traversal PASSED [  8%]
+backend/tests/test_agyhost.py::AgyHostTest::test_store_round_trip_account_separation_and_safe_replace PASSED [ 10%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_any_502_504_from_a_handler_is_rewritten PASSED [ 11%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_default_factory_puts_repo_in_url_and_token_in_header PASSED [ 13%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_github_failure_is_424_json_never_502_and_hides_pat PASSED [ 14%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_selfcheck_detects_html_error_page PASSED [ 16%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_selfcheck_passes_on_real_app PASSED [ 17%]
+backend/tests/test_g1_backend_errors.py::G1Test::test_signed_out_models_output_is_not_a_model PASSED [ 19%]
+backend/tests/test_g1_backend_errors.py::test_readiness_retries_then_succeeds PASSED [ 20%]
+backend/tests/test_g1_backend_errors.py::test_readiness_gives_up_with_last_problems PASSED [ 22%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_connected_requires_terminal_websocket_check PASSED [ 23%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_connected_shows_checks_log_and_copy_button_without_secrets PASSED [ 25%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_copy_button_present_on_panel PASSED [ 26%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_local_failure_is_reported_before_any_tunnel PASSED [ 28%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_public_failure_card_has_stage_log_and_copy PASSED [ 29%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_snapshot_reports_dead_server_and_tunnel PASSED [ 31%]
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_websocket_failure_blocks_connected_card PASSED [ 32%]
+backend/tests/test_g2_login.py::test_menu_flow_gets_link_then_signs_in PASSED [ 34%]
+backend/tests/test_g2_login.py::test_rejected_login_subcommand_is_not_what_we_run_first PASSED [ 35%]
+backend/tests/test_g2_login.py::test_fallback_to_login_subcommand_when_menu_missing PASSED [ 37%]
+backend/tests/test_g2_login.py::test_all_strategies_rejected_gives_plain_error PASSED [ 38%]
+backend/tests/test_g2_login.py::test_wrong_code_reports_google_rejection_and_stays_signed_out PASSED [ 40%]
+backend/tests/test_g2_login.py::test_find_url_prefers_osc8_and_rejects_truncated PASSED [ 41%]
+backend/tests/test_g2_login.py::test_menu_with_cloud_project_option_picks_google_account PASSED [ 43%]
+backend/tests/test_g2_login.py::test_menu_parsing_and_keys PASSED        [ 44%]
+backend/tests/test_g2_login.py::test_failure_message_includes_menu_seen PASSED [ 46%]
+backend/tests/test_g2_login.py::test_first_run_model_confirm_screen_is_accepted PASSED [ 47%]
+backend/tests/test_g2_login.py::test_navigation_hints_are_not_errors PASSED [ 49%]
+backend/tests/test_g2_login.py::test_status_works_when_login_subcommand_is_unsupported PASSED [ 50%]
+backend/tests/test_g2_login.py::test_onboarding_wizard_screens_before_menu_are_passed PASSED [ 52%]
+backend/tests/test_g2_login.py::test_setup_screens_after_token_are_finished_before_agy_is_killed PASSED [ 53%]
+backend/tests/test_notebook.py::NotebookValidityTest::test_colab_notebook_is_valid_and_has_launch_cell PASSED [ 55%]
+backend/tests/test_term_state_files.py::test_round_trip_credentials_conversations_workdir PASSED [ 56%]
+backend/tests/test_term_state_files.py::test_refreshed_token_is_saved_and_accounts_stay_separate PASSED [ 58%]
+backend/tests/test_term_state_files.py::test_restore_never_overwrites_live_workdir PASSED [ 59%]
+backend/tests/test_term_state_files.py::test_public_repo_refused_and_pat_not_leaked PASSED [ 61%]
+backend/tests/test_term_state_files.py::test_session_route_saves_on_shutdown_and_restores_on_new_runtime PASSED [ 62%]
+backend/tests/test_term_state_files.py::test_files_upload_list_download_and_escape_attempts PASSED [ 64%]
+backend/tests/test_term_state_files.py::test_upload_types_the_path_into_the_running_terminal PASSED [ 65%]
+backend/tests/test_term_state_files.py::test_termfiles_helpers PASSED    [ 67%]
+backend/tests/test_terminal.py::test_input_and_output_roundtrip PASSED   [ 68%]
+backend/tests/test_terminal.py::test_resize_reaches_program PASSED       [ 70%]
+backend/tests/test_terminal.py::test_reconnect_keeps_running_process_and_replays PASSED [ 71%]
+backend/tests/test_terminal.py::test_exit_code_then_fresh_process_on_next_connect PASSED [ 73%]
+backend/tests/test_terminal.py::test_websocket_requires_token PASSED     [ 74%]
+backend/tests/test_terminal.py::test_ring_buffer_limits_replay PASSED    [ 76%]
+backend/tests/test_terminal.py::test_tmux_survives_backend_restart PASSED [ 77%]
+backend/tests/test_termux_migration.py::test_termux_detection_find_agy_and_env PASSED [ 79%]
+backend/tests/test_termux_migration.py::test_ensure_agy_installed_uses_wallentx_termux_installer PASSED [ 80%]
+backend/tests/test_termux_migration.py::test_termux_find_tmux_and_default_workdir PASSED [ 82%]
+backend/tests/test_termux_migration.py::test_starlette_fallback_serves_terminal_rest_and_ws FAILED [ 83%]
+backend/tests/test_termux_migration.py::test_local_host_daemon_starts_reuses_and_shuts_down PASSED [ 85%]
+backend/tests/test_termux_migration.py::test_termux_start_script_syntax_and_urls PASSED [ 86%]
+backend/tests/test_tunnel.py::TunnelTests::test_429_cloudflared_only_respects_retry_after_cooldown PASSED [ 88%]
+backend/tests/test_tunnel.py::TunnelTests::test_429_does_not_hammer_cloudflare_in_round_two PASSED [ 89%]
+backend/tests/test_tunnel.py::TunnelTests::test_429_skips_quic_and_reaches_fallback PASSED [ 91%]
+backend/tests/test_tunnel.py::TunnelTests::test_default_chain_has_cloudflared_and_account_free_ssh_fallbacks PASSED [ 92%]
+backend/tests/test_tunnel.py::TunnelTests::test_failure_card_shows_providers_tried_and_redacts_secrets PASSED [ 94%]
+backend/tests/test_tunnel.py::TunnelTests::test_rate_limit_classification_and_retry_after PASSED [ 95%]
+backend/tests/test_tunnel.py::TunnelTests::test_registry_kills_stale_tunnel_processes_on_rerun PASSED [ 97%]
+backend/tests/test_tunnel.py::TunnelTests::test_selfcheck_falls_back_to_public_dns_on_gaierror PASSED [ 98%]
+backend/tests/test_tunnel.py::TunnelTests::test_trycloudflare_uses_public_dns_first_to_avoid_negative_cache PASSED [100%]
+
+=================================== FAILURES ===================================
+_____________ test_starlette_fallback_serves_terminal_rest_and_ws ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-runner/pytest-0/test_starlette_fallback_serves0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c95f03b90>
+
+    def test_starlette_fallback_serves_terminal_rest_and_ws(tmp_path, monkeypatch):
+        monkeypatch.setenv("TERMUX_VERSION", "0.118.1")
+        monkeypatch.setenv("PREFIX", str(tmp_path / "usr"))
+        env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "LANG": "C.UTF-8"}
+        tm = terminal.TerminalManager(
+            lambda: [sys.executable, FAKE_TUI],
+            lambda: dict(env),
+            str(tmp_path / "work"),
+            state_dir=str(tmp_path / "state"),
+            use_tmux=False,
+        )
+        mgr = runner.AgentSessionManager(agy_bin="/bin/true", home_dir=tmp_path / "home", workspaces_root=tmp_path / "ws")
+>       app = create_app(mgr, "tok-starlette", "sid-s", terminal=tm, force_starlette=True)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+backend/tests/test_termux_migration.py:111: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+backend/agyhost/server.py:79: in create_app
+    return create_starlette_app(manager, session_token, session_id=session_id, log=log, terminal=terminal)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+manager = <agyhost.runner.AgentSessionManager object at 0x7f6c95f039b0>
+session_token = 'tok-starlette', session_id = 'sid-s', log = <LogBuffer (INFO)>
+terminal = <agyhost.terminal.TerminalManager object at 0x7f6c95f03ef0>
+
+    def create_starlette_app(
+        manager: AgentSessionManager,
+        session_token: str,
+        session_id: str = "local",
+        log: Optional[LogBuffer] = None,
+        terminal: Optional[TerminalManager] = None,
+    ) -> Starlette:
+        started_at = time.monotonic()
+        log = log or LogBuffer()
+        version_cache = {"v": None}
+        app_state_restarts = {"n": 0}
+    
+        def _need_term() -> TerminalManager:
+            if terminal is None:
+                raise HTTPException(status_code=503, detail="Terminal mode is not enabled on this host.")
+            return terminal
+    
+        async def health(request: Request):
+            if version_cache["v"] in (None, "unknown"):
+                version_cache["v"] = await asyncio.to_thread(agy_version, manager.agy_bin, manager.env())
+            return JSONResponse({
+                "ok": True,
+                "session_id": session_id,
+                "uptime_s": round(time.monotonic() - started_at, 1),
+                "agy_version": version_cache["v"],
+                "restarts": app.state.restarts,
+                "last_error": log.last_error,
+                "mode": "termux" if is_termux_env() else "linux",
+            })
+    
+        async def get_log(request: Request):
+            raw_lines = request.query_params.get("lines", "200")
+            try:
+                lines = int(raw_lines)
+            except ValueError:
+                lines = 200
+            return JSONResponse({"log": log.text(max(10, min(lines, 400))), "last_error": log.last_error})
+    
+        async def session_shutdown(request: Request):
+            asyncio.create_task(manager.shutdown())
+            return JSONResponse({"ok": True})
+    
+        async def term_status(request: Request):
+            return JSONResponse(_need_term().status())
+    
+        async def term_start(request: Request):
+            tm = _need_term()
+            body = await _json_body(request)
+            cols = int(body.get("cols", 80))
+            rows = int(body.get("rows", 24))
+            restart = bool(body.get("restart", False))
+            try:
+                if restart:
+                    await tm.restart(cols, rows)
+                else:
+                    await tm.ensure(cols, rows)
+            except Exception as e:  # noqa: BLE001
+                log.note(f"term/start failed: {type(e).__name__}: {e}", "ERROR")
+                raise HTTPException(status_code=424, detail=log.redact(f"Could not start the terminal: {e}"))
+            return JSONResponse({"ok": True, **tm.status()})
+    
+        async def term_stop(request: Request):
+            await _need_term().stop()
+            return JSONResponse({"ok": True})
+    
+        async def term_session(request: Request):
+            tm = _need_term()
+            body = await _json_body(request)
+            github_pat = str(body.get("github_pat") or "")
+            account_id = str(body.get("account_id") or "")
+            data_repo = str(body.get("data_repo") or "motionssalt/motionsalt-agent-data")
+            if github_pat.strip():
+                log.add_secret(github_pat.strip())
+            try:
+                res = await open_terminal_session(manager, github_pat, account_id, data_repo, tm.cwd, log=log.note)
+                return JSONResponse(res)
+            except PublicRepoRefused as e:
+                raise HTTPException(status_code=400, detail=str(e))
+            except GitHubError as e:
+                log.note(f"term/session GitHub error: {e}", "ERROR")
+                raise HTTPException(status_code=424, detail=f"Could not reach your data repository: {log.redact(str(e))}")
+            except Exception as e:  # noqa: BLE001
+                log.note(f"term/session failed: {type(e).__name__}: {e}", "ERROR")
+                raise HTTPException(status_code=400, detail=log.redact(str(e)))
+    
+        async def term_persist_status(request: Request):
+            st = getattr(manager, "term_state", None)
+            data = st.status() if st else {
+                "restored": {}, "last_saved": {}, "last_error": "", "has_credentials": False,
+                "workdir": _need_term().cwd, "enabled": False,
+            }
+            return JSONResponse(data)
+    
+        async def term_persist_save(request: Request):
+            st = getattr(manager, "term_state", None)
+            if not st:
+                raise HTTPException(status_code=409, detail="No account session yet. Open the terminal from the app first.")
+            return JSONResponse({"ok": True, "saved": await st.save(force=True)})
+    
+        async def term_upload(request: Request):
+            tm = _need_term()
+            type_arg = (request.query_params.get("type") or "").lower() in ("1", "true", "yes")
+            form = await request.form()
+            upload = form.get("file")
+            if upload is None or not hasattr(upload, "read"):
+                raise HTTPException(status_code=400, detail="Missing uploaded file.")
+            filename = getattr(upload, "filename", None) or "upload"
+            try:
+                data = bytearray()
+                while True:
+                    chunk = await upload.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    data += chunk
+                    if len(data) > termfiles.MAX_UPLOAD:
+                        raise HTTPException(status_code=413, detail="File is larger than 100 MB.")
+                dest = await asyncio.to_thread(termfiles.save_upload, tm.cwd, filename, [bytes(data)])
+            except termfiles.PathEscape as e:
+                raise HTTPException(status_code=400, detail=str(e))
+            typed = False
+            if type_arg and tm.session and tm.session.alive:
+                tm.session.write((termfiles.quote_for_terminal(str(dest)) + " ").encode())
+                typed = True
+            return JSONResponse({"ok": True, "path": str(dest), "name": dest.name, "size": dest.stat().st_size, "typed": typed})
+    
+        async def term_files(request: Request):
+            tm = _need_term()
+            path = request.query_params.get("path", "")
+            try:
+                res = await asyncio.to_thread(termfiles.list_dir, tm.cwd, path)
+                return JSONResponse(res)
+            except termfiles.PathEscape as e:
+                raise HTTPException(status_code=400, detail=str(e))
+            except FileNotFoundError:
+                raise HTTPException(status_code=404, detail="Folder not found")
+    
+        async def term_download(request: Request):
+            tm = _need_term()
+            path = request.query_params.get("path", "")
+            if not path:
+                raise HTTPException(status_code=400, detail="Missing path query parameter")
+            try:
+                target = await asyncio.to_thread(termfiles.safe_resolve, tm.cwd, path)
+            except termfiles.PathEscape as e:
+                raise HTTPException(status_code=400, detail=str(e))
+            if not target.exists():
+                raise HTTPException(status_code=404, detail="File not found")
+            if target.is_dir():
+                try:
+                    z = await asyncio.to_thread(termfiles.zip_dir, target)
+                except ValueError as e:
+                    raise HTTPException(status_code=413, detail=str(e))
+                return FileResponse(
+                    z,
+                    filename=target.name + ".zip",
+                    media_type="application/zip",
+                    background=BackgroundTask(lambda: os.path.exists(z) and os.unlink(z)),
+                )
+            return FileResponse(path=str(target), filename=target.name)
+    
+        async def term_ws(websocket: WebSocket):
+            supplied = auth.extract_token(websocket.headers, websocket.query_params)
+            if not auth.token_ok(supplied, session_token) or terminal is None:
+                await websocket.close(code=4401)
+                return
+            qp = websocket.query_params
+            if qp.get("probe"):
+                await websocket.accept()
+                await websocket.send_json({"t": "probe", "ok": True, "session_id": session_id})
+                await websocket.close()
+                return
+            cols, rows = clamp_size(qp.get("cols"), qp.get("rows"))
+            since = qp.get("since")
+            since_n = int(since) if since and since.isdigit() else None
+            await websocket.accept()
+            try:
+                sess = await terminal.ensure(cols, rows)
+            except Exception as e:  # noqa: BLE001
+                log.note(f"term/ws could not start: {type(e).__name__}: {e}", "ERROR")
+                await websocket.send_json({"t": "error", "message": log.redact(f"Could not start the terminal: {e}")})
+                await websocket.close(code=1011)
+                return
+            sess.resize(cols, rows)
+            q, replay, seq, partial = sess.subscribe(since_n)
+            await websocket.send_json({
+                "t": "hello", "alive": sess.alive, "pid": sess.pid, "seq": seq,
+                "replay_bytes": len(replay), "cols": sess.cols, "rows": sess.rows,
+                "partial": partial, "tmux": terminal.uses_tmux,
+            })
+            if replay:
+                await websocket.send_bytes(replay)
+            if sess.alive and since_n is not None:
+                sess.redraw()
+    
+            async def pump_out():
+                while True:
+                    try:
+                        kind, val = await asyncio.wait_for(q.get(), timeout=15.0)
+                    except asyncio.TimeoutError:
+                        await websocket.send_json({"t": "ping"})
+                        continue
+                    if kind == "data":
+                        await websocket.send_bytes(val)
+                    elif kind == "exit":
+                        await websocket.send_json({"t": "exit", "code": val})
+                    else:
+                        await websocket.send_json({"t": "overflow"})
+                        return
+    
+            async def pump_in():
+                while True:
+                    msg = await websocket.receive()
+                    if msg.get("type") == "websocket.disconnect":
+                        return
+                    if msg.get("bytes") is not None:
+                        sess.write(msg["bytes"])
+                        continue
+                    text = msg.get("text") or ""
+                    try:
+                        obj = json.loads(text)
+                    except ValueError:
+                        continue
+                    t = obj.get("t")
+                    if t == "in":
+                        sess.write(str(obj.get("d", "")).encode("utf-8"))
+                    elif t == "resize":
+                        c, r = clamp_size(obj.get("cols"), obj.get("rows"))
+                        sess.resize(c, r)
+                    elif t == "ping":
+                        await websocket.send_json({"t": "pong"})
+    
+            tasks = [asyncio.create_task(pump_out()), asyncio.create_task(pump_in())]
+            try:
+                await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            except WebSocketDisconnect:
+                pass
+            finally:
+                for t in tasks:
+                    t.cancel()
+                sess.unsubscribe(q)
+                try:
+                    await websocket.close()
+                except Exception:  # noqa: BLE001
+                    pass
+    
+        routes = [
+            Route("/api/v1/health", health, methods=["GET"]),
+            Route("/api/v1/log", get_log, methods=["GET"]),
+            Route("/api/v1/session/shutdown", session_shutdown, methods=["POST"]),
+            Route("/api/v1/term/status", term_status, methods=["GET"]),
+            Route("/api/v1/term/start", term_start, methods=["POST"]),
+            Route("/api/v1/term/stop", term_stop, methods=["POST"]),
+            Route("/api/v1/term/session", term_session, methods=["POST"]),
+            Route("/api/v1/term/persist", term_persist_status, methods=["GET"]),
+            Route("/api/v1/term/persist/save", term_persist_save, methods=["POST"]),
+            Route("/api/v1/term/upload", term_upload, methods=["POST"]),
+            Route("/api/v1/term/files", term_files, methods=["GET"]),
+            Route("/api/v1/term/files/download", term_download, methods=["GET"]),
+            WebSocketRoute("/api/v1/term/ws", term_ws),
+        ]
+    
+        async def http_exception_handler(request: Request, exc: HTTPException):
+            return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+    
+        app = Starlette(routes=routes, exception_handlers={HTTPException: http_exception_handler})
+        app.state.log = log
+        app.state.restarts = app_state_restarts["n"]
+    
+>       @app.middleware("http")
+         ^^^^^^^^^^^^^^
+E       AttributeError: 'Starlette' object has no attribute 'middleware'. Did you mean: 'add_middleware'?
+
+backend/agyhost/starlette_app.py:304: AttributeError
+=============================== warnings summary ===============================
+../../../../../opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+backend/tests/test_agyhost.py::AgyHostTest::test_colab_run_kills_stale_and_shows_failed_providers_on_error
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/websockets/legacy/__init__.py:6: DeprecationWarning: websockets.legacy is deprecated; see https://websockets.readthedocs.io/en/stable/howto/upgrade.html for upgrade instructions
+    warnings.warn(  # deprecated in 14.0 - 2024-11-09
+
+backend/tests/test_agyhost.py::AgyHostTest::test_colab_run_kills_stale_and_shows_failed_providers_on_error
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/uvicorn/protocols/websockets/websockets_impl.py:41: UvicornDeprecationWarning: The `websockets` implementation is deprecated, and `--ws websockets` will point at the `websockets-sansio` implementation in a future release. Use `--ws websockets-sansio` or `--ws auto` to switch now.
+    warnings.warn(
+
+backend/tests/test_agyhost.py: 2 warnings
+backend/tests/test_g2_login.py: 12 warnings
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/pty.py:95: DeprecationWarning: This process (pid=2660) is multi-threaded, use of forkpty() may lead to deadlocks in the child.
+    pid, fd = os.forkpty()
+
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_connected_requires_terminal_websocket_check
+backend/tests/test_g1_diagnostics.py::DiagnosticsTest::test_connected_shows_checks_log_and_copy_button_without_secrets
+  /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/websockets/legacy/server.py:1168: DeprecationWarning: remove second argument of ws_handler
+    warnings.warn("remove second argument of ws_handler", DeprecationWarning)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED backend/tests/test_termux_migration.py::test_starlette_fallback_serves_terminal_rest_and_ws - AttributeError: 'Starlette' object has no attribute 'middleware'. Did you mean: 'add_middleware'?
+================== 1 failed, 66 passed, 19 warnings in 39.83s ==================
