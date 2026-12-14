@@ -1,5 +1,6 @@
 package com.motionsalt.agent.ui
 
+import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -153,7 +154,14 @@ private fun TerminalWebViewHost(
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
-    val webView = remember(ctx) { WebView(ctx) }
+    val webView = remember(ctx) {
+        WebView(ctx).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+    }
     DisposableEffect(webView) {
         controller.attachWebView(webView, isDark)
         onDispose {
@@ -165,6 +173,7 @@ private fun TerminalWebViewHost(
     }
     AndroidView(
         factory = { webView },
+        update = { controller.setDark(isDark) },
         modifier = modifier,
     )
 }

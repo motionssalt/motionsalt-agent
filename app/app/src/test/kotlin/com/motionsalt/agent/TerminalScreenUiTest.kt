@@ -1,6 +1,11 @@
 package com.motionsalt.agent
 
 import android.app.Application
+import android.graphics.drawable.ColorDrawable
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import androidx.test.core.app.ApplicationProvider
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
@@ -20,11 +25,17 @@ import com.motionsalt.agent.ui.SessionControlsRow
 import com.motionsalt.agent.ui.TerminalFilesSheetBody
 import com.motionsalt.agent.ui.TerminalScreenContent
 import com.motionsalt.agent.ui.TerminalUiState
+import com.motionsalt.agent.ui.TerminalWebViewController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import com.motionsalt.agent.ui.theme.MsaTheme
 import com.motionsalt.core.ConnectionPhase
 import com.motionsalt.core.SessionNavigation
 import com.motionsalt.core.TerminalKey
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -226,6 +237,37 @@ class TerminalScreenUiTest {
             assertEquals(1, returned)
             assertEquals(1, colab)
             assertEquals(1, stopped)
+        }
+    }
+
+    @Test
+    fun terminalWebViewControllerConfiguresFullSizeScrollbarsAndThemeBackground() {
+        val ctx = ApplicationProvider.getApplicationContext<Application>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val controller = TerminalWebViewController(
+            scope = scope,
+            onOpenUrl = {},
+            onNote = {},
+        )
+        val webView = WebView(ctx)
+        try {
+            controller.attachWebView(webView, dark = false)
+
+            assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, webView.layoutParams.width)
+            assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, webView.layoutParams.height)
+            assertFalse(webView.isVerticalScrollBarEnabled)
+            assertFalse(webView.isHorizontalScrollBarEnabled)
+            assertEquals(View.OVER_SCROLL_NEVER, webView.overScrollMode)
+            assertFalse(webView.settings.useWideViewPort)
+            assertFalse(webView.settings.loadWithOverviewMode)
+            assertFalse(webView.settings.isAlgorithmicDarkeningAllowed)
+            assertEquals(0xFFFAFBFD.toInt(), (webView.background as ColorDrawable).color)
+
+            controller.setDark(true)
+            assertEquals(0xFF0A0E14.toInt(), (webView.background as ColorDrawable).color)
+        } finally {
+            controller.detachWebView(webView)
+            scope.cancel()
         }
     }
 }

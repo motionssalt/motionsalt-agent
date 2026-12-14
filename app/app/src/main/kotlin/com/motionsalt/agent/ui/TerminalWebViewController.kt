@@ -2,9 +2,12 @@ package com.motionsalt.agent.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -58,6 +61,7 @@ class TerminalWebViewController(
     val state: StateFlow<TerminalUiState> = _state.asStateFlow()
 
     private var webView: WebView? = null
+    private var layoutListener: View.OnLayoutChangeListener? = null
     private var webReady = false
     private var isDarkTheme = true
 
@@ -70,6 +74,9 @@ class TerminalWebViewController(
     private val pendingBytes = ByteArrayOutputStream()
     private var flushScheduled = false
 
+    private fun themeBgInt(dark: Boolean): Int =
+        if (dark) 0xFF0A0E14.toInt() else 0xFFFAFBFD.toInt()
+
     @SuppressLint("SetJavaScriptEnabled")
     fun attachWebView(wv: WebView, dark: Boolean) {
         if (webView === wv) {
@@ -79,6 +86,16 @@ class TerminalWebViewController(
         isDarkTheme = dark
         webView = wv
         webReady = false
+        if (wv.layoutParams == null) {
+            wv.layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+        wv.setBackgroundColor(themeBgInt(dark))
+        wv.isVerticalScrollBarEnabled = false
+        wv.isHorizontalScrollBarEnabled = false
+        wv.overScrollMode = View.OVER_SCROLL_NEVER
         wv.isFocusable = true
         wv.isFocusableInTouchMode = true
         wv.settings.apply {
@@ -89,8 +106,23 @@ class TerminalWebViewController(
             builtInZoomControls = false
             displayZoomControls = false
             useWideViewPort = false
+            loadWithOverviewMode = false
             textZoom = 100
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                isAlgorithmicDarkeningAllowed = false
+            }
         }
+        val listener = View.OnLayoutChangeListener { v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            val w = right - left
+            val h = bottom - top
+            val ow = oldRight - oldLeft
+            val oh = oldBottom - oldTop
+            if (w > 0 && h > 0 && (w != ow || h != oh)) {
+                v.post { evalJs("window.msaTerm&&window.msaTerm.fit()") }
+            }
+        }
+        layoutListener = listener
+        wv.addOnLayoutChangeListener(listener)
         wv.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val u = request?.url?.toString() ?: return true
@@ -107,6 +139,8 @@ class TerminalWebViewController(
 
     fun detachWebView(wv: WebView) {
         if (webView !== wv) return
+        layoutListener?.let { wv.removeOnLayoutChangeListener(it) }
+        layoutListener = null
         webView = null
         webReady = false
         closeSocketOnly()
@@ -114,6 +148,7 @@ class TerminalWebViewController(
 
     fun setDark(dark: Boolean) {
         isDarkTheme = dark
+        webView?.setBackgroundColor(themeBgInt(dark))
         if (webReady) {
             evalJs("window.msaTerm&&window.msaTerm.setDark(${if (dark) "true" else "false"})")
         }
@@ -314,6 +349,9 @@ class TerminalWebViewController(
                         exitedCode = null,
                         errorMessage = null,
                     )
+                }
+                mainHandler.post {
+                    evalJs("window.msaTerm&&window.msaTerm.fit()")
                 }
             }
             is TermControlEvent.Exit -> {
