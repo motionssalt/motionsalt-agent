@@ -15,6 +15,7 @@ Design
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 import fcntl
 import os
 import pty
@@ -63,6 +64,8 @@ class TermSession:
         self._out = bytearray()      # pending input not yet accepted by the pty
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._writer_on = False
+        self._seen_ids: deque[str] = deque()
+        self._seen_id_set: set[str] = set()
 
     # ---- state ----------------------------------------------------------------------------
     @property
@@ -175,6 +178,31 @@ class TermSession:
             return
         self._out += data
         self._flush()
+
+    def write_with_id(self, msg_id: str, data: bytes, *, enter: bool = False) -> bool:
+        """Write `data` (and optional Enter) at most once per `msg_id` for idempotent retries."""
+        if not msg_id:
+            self.write(data)
+            if enter:
+                self._schedule_enter()
+            return True
+        if msg_id in self._seen_id_set:
+            return False
+        if len(self._seen_ids) >= 512:
+            oldest = self._seen_ids.popleft()
+            self._seen_id_set.discard(oldest)
+        self._seen_ids.append(msg_id)
+        self._seen_id_set.add(msg_id)
+        self.write(data)
+        if enter:
+            self._schedule_enter()
+        return True
+
+    def _schedule_enter(self) -> None:
+        if self._loop and self._loop.is_running():
+            self._loop.call_later(0.02, self.write, b"\r")
+        else:
+            self.write(b"\r")
 
     def _flush(self) -> None:
         while self._out and self.master is not None:

@@ -127,7 +127,10 @@ def run(
 
     display_card(pairing_card.progress_card(2, time.monotonic() - t0))
     port = _free_port()
-    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="info", ws="websockets", timeout_keep_alive=KEEP_ALIVE_S)
+    config = uvicorn.Config(
+        app, host="127.0.0.1", port=port, log_level="info",
+        ws="websockets", ws_per_message_deflate=True, timeout_keep_alive=KEEP_ALIVE_S,
+    )
     server = uvicorn.Server(config)
     holder = {"server": server, "thread": None}
 
@@ -161,7 +164,10 @@ def run(
         if stop_event.is_set():
             return
         log.note("web server is not running; restarting", "ERROR")
-        fresh = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="info", ws="websockets", timeout_keep_alive=KEEP_ALIVE_S))
+        fresh = uvicorn.Server(uvicorn.Config(
+            app, host="127.0.0.1", port=port, log_level="info",
+            ws="websockets", ws_per_message_deflate=True, timeout_keep_alive=KEEP_ALIVE_S,
+        ))
         if _start_server(fresh):
             app.state.restarts += 1
             log.note(f"web server restarted (restart #{app.state.restarts})")

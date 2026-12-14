@@ -109,12 +109,18 @@ def test_reconnect_keeps_running_process_and_replays(tmp_path):
             assert b"READY" in replay
             ws.send_bytes(b"2")
             read_until(ws, b"GOT:32")
-            seq = None
-        with c.websocket_connect(url(since=h2["seq"])) as ws:   # resume: only what was missed, then a repaint
+        st2 = c.get("/api/v1/term/status", headers={"Authorization": f"Bearer {TOKEN}"}).json()
+        tm.session.write(b"X")
+        for _ in range(40):
+            if tm.session.seq > st2["seq"]:
+                break
+            time.sleep(0.05)
+        with c.websocket_connect(url(since=st2["seq"])) as ws:   # resume: only what was missed, never redraw everything
             h3 = hello(ws)
             assert h3["pid"] == h1["pid"] and h3["partial"] is True
-            got = read_until(ws, b"SIZE:100x30")                # redraw nudge repaints the TUI
+            got = read_until(ws, b"GOT:58")
             assert b"READY" not in got
+            assert b"SIZE:100x30" not in got
             ws.send_bytes(b"3")
             read_until(ws, b"GOT:33")
         c.post("/api/v1/term/stop", headers={"Authorization": f"Bearer {TOKEN}"})

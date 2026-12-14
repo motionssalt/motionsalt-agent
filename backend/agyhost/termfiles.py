@@ -7,10 +7,13 @@ import shutil
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import Optional
 
 MAX_UPLOAD = 100 * 1024 * 1024
 MAX_ZIP = 300 * 1024 * 1024
+MAX_PREVIEW = 512 * 1024
 _BAD = re.compile(r"[^A-Za-z0-9._-]+")
+_UID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 
 
 class PathEscape(ValueError):
@@ -109,3 +112,101 @@ def zip_dir(folder: Path, limit: int = MAX_ZIP) -> str:
 def quote_for_terminal(path: str) -> str:
     """What gets typed into the terminal: plain path when safe, otherwise single-quoted."""
     return path if re.fullmatch(r"[A-Za-z0-9._/@:+=,-]+", path) else "'" + path.replace("'", "'\\''") + "'"
+
+
+def safe_upload_id(upload_id: str) -> str:
+    uid = (upload_id or "").strip()
+    if not _UID_RE.fullmatch(uid):
+        raise PathEscape("Invalid upload_id.")
+    return uid
+
+
+def _part_path(root: str | Path, upload_id: str, subdir: str = "uploads") -> Path:
+    uid = safe_upload_id(upload_id)
+    folder = resolve_inside(root, f"{subdir}/.part")
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / f"{uid}.part"
+
+
+def upload_status(root: str | Path, upload_id: str, *, subdir: str = "uploads") -> int:
+    uid = safe_upload_id(upload_id)
+    folder = resolve_inside(root, subdir)
+    p = folder / ".part" / f"{uid}.part"
+    return p.stat().st_size if p.is_file() else 0
+
+
+def save_upload_chunk(
+    root: str | Path,
+    upload_id: str,
+    filename: str,
+    offset: int,
+    total: int,
+    data: bytes,
+    *,
+    subdir: str = "uploads",
+    limit: int = MAX_UPLOAD,
+) -> tuple[int, Optional[Path]]:
+    """Append/write a chunk at `offset` for resumable uploads. Returns (received_bytes, final_dest_or_None)."""
+    if total < 0 or total > limit:
+        raise ValueError(f"File is larger than {limit // (1024 * 1024)} MB.")
+    if offset < 0 or offset + len(data) > total:
+        raise ValueError("Invalid upload byte range.")
+    part = _part_path(root, upload_id, subdir=subdir)
+    cur = part.stat().st_size if part.is_file() else 0
+    if offset > cur:
+        raise ValueError(f"Upload offset {offset} exceeds received bytes {cur}.")
+    if total == 0:
+        folder = resolve_inside(root, subdir)
+        folder.mkdir(parents=True, exist_ok=True)
+        dest = unique_path(folder, safe_name(filename))
+        dest.write_bytes(b"")
+        part.unlink(missing_ok=True)
+        return 0, dest
+    if offset + len(data) > cur:
+        mode = "r+b" if part.exists() else "wb"
+        with open(part, mode) as f:
+            f.seek(offset)
+            f.write(data)
+    new_size = part.stat().st_size
+    if new_size >= total:
+        folder = resolve_inside(root, subdir)
+        folder.mkdir(parents=True, exist_ok=True)
+        dest = unique_path(folder, safe_name(filename))
+        os.replace(part, dest)
+        return total, dest
+    return new_size, None
+
+
+def parse_range_header(range_header: Optional[str], file_size: int) -> Optional[tuple[int, int]]:
+    """Parse HTTP `Range: bytes=start-[end]` into inclusive `(start, end)`, or None if absent/invalid."""
+    if not range_header or file_size <= 0:
+        return None
+    m = re.fullmatch(r"\s*bytes=(\d+)-(\d*)\s*", range_header)
+    if not m:
+        return None
+    start = int(m.group(1))
+    end = int(m.group(2)) if m.group(2) else (file_size - 1)
+    if start >= file_size or end < start:
+        return None
+    return start, min(end, file_size - 1)
+
+
+def read_preview(root: str | Path, rel: str, limit: int = MAX_PREVIEW) -> dict:
+    target = resolve_inside(root, rel)
+    if not target.is_file():
+        raise FileNotFoundError(rel)
+    st = target.stat()
+    with open(target, "rb") as f:
+        raw = f.read(limit + 1)
+    truncated = len(raw) > limit
+    if truncated:
+        raw = raw[:limit]
+    text = raw.decode("utf-8", errors="replace")
+    return {
+        "path": str(target.relative_to(Path(root).resolve())),
+        "name": target.name,
+        "size": st.st_size,
+        "mtime": int(st.st_mtime),
+        "truncated": truncated,
+        "content": text,
+    }

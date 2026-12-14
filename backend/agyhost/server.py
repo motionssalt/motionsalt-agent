@@ -2,10 +2,11 @@
 
 import asyncio
 import time
+import zlib
 from typing import Optional
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from . import auth
@@ -343,6 +344,51 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
             typed = True
         return {"ok": True, "path": str(dest), "name": dest.name, "size": dest.stat().st_size, "typed": typed}
 
+    @app.get("/api/v1/term/upload/status")
+    async def term_upload_status(upload_id: str):
+        tm = _need_term()
+        try:
+            offset = await asyncio.to_thread(termfiles.upload_status, tm.cwd, upload_id)
+            return {"ok": True, "upload_id": upload_id, "offset": offset}
+        except termfiles.PathEscape as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+    @app.post("/api/v1/term/upload/chunk")
+    async def term_upload_chunk(
+        request: Request,
+        upload_id: str,
+        filename: str,
+        offset: int = 0,
+        total: int = 0,
+        type: bool = False,
+    ):
+        tm = _need_term()
+        data = await request.body()
+        try:
+            received, dest = await asyncio.to_thread(
+                termfiles.save_upload_chunk, tm.cwd, upload_id, filename, offset, total, data,
+            )
+        except termfiles.PathEscape as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except ValueError as e:
+            code = 413 if "larger than" in str(e) else 409 if "exceeds" in str(e) else 400
+            raise HTTPException(status_code=code, detail=str(e))
+        if dest is None:
+            return {"ok": True, "complete": False, "received": received}
+        typed = False
+        if type and tm.session and tm.session.alive:
+            tm.session.write((termfiles.quote_for_terminal(str(dest)) + " ").encode())
+            typed = True
+        return {
+            "ok": True,
+            "complete": True,
+            "received": received,
+            "path": str(dest),
+            "name": dest.name,
+            "size": dest.stat().st_size,
+            "typed": typed,
+        }
+
     @app.get("/api/v1/term/files")
     async def term_files(path: str = ""):
         tm = _need_term()
@@ -353,8 +399,18 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
         except FileNotFoundError:
             raise HTTPException(status_code=404, detail="Folder not found")
 
+    @app.get("/api/v1/term/files/read")
+    async def term_read_file(path: str):
+        tm = _need_term()
+        try:
+            return await asyncio.to_thread(termfiles.read_preview, tm.cwd, path)
+        except termfiles.PathEscape as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except FileNotFoundError:
+            raise HTTPException(status_code=404, detail="File not found")
+
     @app.get("/api/v1/term/files/download")
-    async def term_download(path: str):
+    async def term_download(request: Request, path: str):
         from starlette.background import BackgroundTask
         import os as _os
         tm = _need_term()
@@ -371,7 +427,39 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
                 raise HTTPException(status_code=413, detail=str(e))
             return FileResponse(z, filename=target.name + ".zip", media_type="application/zip",
                                 background=BackgroundTask(lambda: _os.path.exists(z) and _os.unlink(z)))
-        return FileResponse(path=str(target), filename=target.name)
+        size = target.stat().st_size
+        range_hdr = request.headers.get("range")
+        if range_hdr:
+            rng = termfiles.parse_range_header(range_hdr, size)
+            if rng is None:
+                raise HTTPException(status_code=416, detail="Requested range not satisfiable",
+                                    headers={"Content-Range": f"bytes */{size}"})
+            start, end = rng
+            length = end - start + 1
+
+            def _iter_range():
+                remaining = length
+                with open(target, "rb") as f:
+                    f.seek(start)
+                    while remaining > 0:
+                        chunk = f.read(min(256 * 1024, remaining))
+                        if not chunk:
+                            break
+                        remaining -= len(chunk)
+                        yield chunk
+
+            return StreamingResponse(
+                _iter_range(),
+                status_code=206,
+                media_type="application/octet-stream",
+                headers={
+                    "Accept-Ranges": "bytes",
+                    "Content-Range": f"bytes {start}-{end}/{size}",
+                    "Content-Length": str(length),
+                    "Content-Disposition": f'attachment; filename="{target.name}"',
+                },
+            )
+        return FileResponse(path=str(target), filename=target.name, headers={"Accept-Ranges": "bytes"})
 
     @app.websocket("/api/v1/term/ws")
     async def term_ws(websocket: WebSocket):
@@ -389,6 +477,7 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
         cols, rows = clamp_size(qp.get("cols"), qp.get("rows"))
         since = qp.get("since")
         since_n = int(since) if since and since.isdigit() else None
+        use_zlib = qp.get("z") == "1"
         await websocket.accept()
         try:
             sess = await terminal.ensure(cols, rows)
@@ -397,15 +486,25 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
             await websocket.send_json({"t": "error", "message": log.redact(f"Could not start the terminal: {e}")})
             await websocket.close(code=1011)
             return
-        sess.resize(cols, rows)
+        if (cols, rows) != (sess.cols, sess.rows):
+            sess.resize(cols, rows)
         q, replay, seq, partial = sess.subscribe(since_n)
+
+        def _encode_out(payload: bytes) -> bytes:
+            if not use_zlib:
+                return payload
+            if len(payload) >= 256:
+                comp = zlib.compress(payload, 6)
+                if len(comp) + 1 < len(payload):
+                    return b"\x01" + comp
+            return b"\x00" + payload
+
         await websocket.send_json({"t": "hello", "alive": sess.alive, "pid": sess.pid, "seq": seq,
                                    "replay_bytes": len(replay), "cols": sess.cols, "rows": sess.rows,
-                                   "partial": partial, "tmux": terminal.uses_tmux})
+                                   "partial": partial, "tmux": terminal.uses_tmux, "z": use_zlib})
         if replay:
-            await websocket.send_bytes(replay)
-        if sess.alive and since_n is not None:
-            sess.redraw()
+            await websocket.send_bytes(_encode_out(replay))
+        # A4: never trigger a full-screen redraw on incremental `since=` reconnects.
 
         async def pump_out():
             while True:
@@ -415,7 +514,26 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
                     await websocket.send_json({"t": "ping"})
                     continue
                 if kind == "data":
-                    await websocket.send_bytes(val)
+                    buf = bytearray(val)
+                    pending_event = None
+                    while len(buf) < 65536:
+                        try:
+                            nk, nv = q.get_nowait()
+                        except asyncio.QueueEmpty:
+                            break
+                        if nk == "data":
+                            buf += nv
+                        else:
+                            pending_event = (nk, nv)
+                            break
+                    await websocket.send_bytes(_encode_out(bytes(buf)))
+                    if pending_event is not None:
+                        pk, pv = pending_event
+                        if pk == "exit":
+                            await websocket.send_json({"t": "exit", "code": pv})
+                        else:
+                            await websocket.send_json({"t": "overflow"})
+                            return
                 elif kind == "exit":
                     await websocket.send_json({"t": "exit", "code": val})
                 else:
@@ -438,12 +556,24 @@ def create_app(manager: AgentSessionManager, session_token: str, session_id: str
                     continue
                 t = obj.get("t")
                 if t == "in":
-                    sess.write(str(obj.get("d", "")).encode("utf-8"))
+                    msg_id = obj.get("id")
+                    raw_d = str(obj.get("d", "")).encode("utf-8")
+                    enter = bool(obj.get("enter", False))
+                    if msg_id is not None and str(msg_id):
+                        mid = str(msg_id)
+                        sess.write_with_id(mid, raw_d, enter=enter)
+                        await websocket.send_json({"t": "ack", "id": mid})
+                    else:
+                        sess.write(raw_d)
                 elif t == "resize":
                     c, r = clamp_size(obj.get("cols"), obj.get("rows"))
-                    sess.resize(c, r)
+                    if (c, r) != (sess.cols, sess.rows):
+                        sess.resize(c, r)
                 elif t == "ping":
-                    await websocket.send_json({"t": "pong"})
+                    pong = {"t": "pong"}
+                    if "ts" in obj:
+                        pong["ts"] = obj["ts"]
+                    await websocket.send_json(pong)
 
         tasks = [asyncio.create_task(pump_out()), asyncio.create_task(pump_in())]
         try:

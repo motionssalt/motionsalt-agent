@@ -98,6 +98,16 @@ object TerminalKeys {
         }
     }
 
+    data class ComposeSubmit(val pastePayload: String, val enterPayload: String)
+
+    /**
+     * Encode a compose-box submission as one piece (bracketed paste when enabled, then Enter).
+     */
+    fun encodeComposeSubmit(rawText: String, bracketedPaste: Boolean = true): ComposeSubmit {
+        val paste = encodePaste(rawText, bracketedPaste)
+        return ComposeSubmit(pastePayload = paste, enterPayload = "\r")
+    }
+
     fun isSafeExternalUrl(rawUrl: String): Boolean {
         val trimmed = rawUrl.trim()
         val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false

@@ -239,3 +239,12 @@ Measured across Android UI (`AppRoot`, `TerminalScreen`, `TerminalWebViewControl
    - WebSocket uses uncompressed frames (`ws="websockets"` without permessage-deflate negotiation or app-level gzip/chunk coalescing), `evalJs` posts per chunk without `requestAnimationFrame` batching, no RTT/latency measurement or quiet connection badge, and `uploadTerminalAttachments` reads entire files into RAM (`readBytes()`), blocks `uploadingFiles`, has no byte progress, and cannot resume after a drop. `downloadTerminalFileTo` also has no progress or Range resume.
 
 Intent: implement Part A (A2-A7) systematically, keeping all WebView/scrollback state alive across routes, adding local SQLite/JSON cache, offline queue, compressed incremental WS, background resumable transfers, and automated 2s-delay + offline tests.
+
+## 2026-12-14T11:26:50Z Part A backend + core foundations
+- Backend (`terminal.py`, `termfiles.py`, `server.py`, `colab.py`):
+  - Added idempotent input `id` + `enter` support (`TermSession.write_with_id` + `ack` frame) so queued offline sends never execute twice on retry.
+  - Enabled `ws_per_message_deflate=True` on uvicorn, added `z=1` zlib frame compression, coalesced output bursts up to 64 KB per frame, removed `sess.redraw()` on `since=` partial reconnects, and added `ts` RTT echo to `ping`/`pong`.
+  - Added resumable chunked upload (`/api/v1/term/upload/chunk`, `/api/v1/term/upload/status`), HTTP `Range` (`206`) downloads, and `/api/v1/term/files/read` preview.
+- Core (`TerminalProtocol.kt`, `TerminalKeys.kt`, `TerminalSendQueue.kt`, `TerminalTranscript.kt`, `PartACoreTest.kt`):
+  - Added `encodeComposeSubmit`, `z=1` frame decoding, `Ack`/`Pong(ts)`, persistent single-flight `TerminalSendQueue`, and ANSI-stripping deduplicating `TerminalTranscriptBuffer`.
+- Verified: `test_terminal.py`, `test_part_a_sync_transfers.py`, and `test_term_state_files.py` (18/18 passed).
