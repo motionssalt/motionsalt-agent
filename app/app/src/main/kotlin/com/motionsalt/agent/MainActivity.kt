@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
                     val suggested = if (entry?.isDir == true && !base.endsWith(".zip")) "$base.zip" else base
                     exportSafLauncher.launch(suggested)
                 },
+                onMoveTaskToBack = { moveTaskToBack(true) },
                 onDarkBars = { lightBars ->
                     WindowCompat.getInsetsController(window, window.decorView).apply {
                         isAppearanceLightStatusBars = lightBars
@@ -153,6 +154,16 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vm.setAppInForeground(true)
+    }
+
+    override fun onStop() {
+        vm.setAppInForeground(false)
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -174,8 +185,10 @@ class MainActivity : ComponentActivity() {
             return
         }
         val target = AlertTarget.decode(intent.getStringExtra(SessionService.EXTRA_ALERT_TARGET))
-        if (target == AlertTarget.ColabHost) {
-            vm.colabHost.showBrowser()
+        when (target) {
+            AlertTarget.ColabHost -> vm.colabHost.showBrowser()
+            AlertTarget.Terminal -> vm.restoreTerminal()
+            else -> Unit
         }
     }
 }

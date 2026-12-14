@@ -554,6 +554,15 @@ class TerminalWebViewController(
 
     fun hasAttachedWebView(): Boolean = webView != null
 
+    fun updateModelInfo(routedVia: String, agyModel: String) {
+        _state.update {
+            it.copy(
+                routedViaModel = routedVia.ifBlank { it.routedViaModel },
+                agyModel = agyModel.ifBlank { it.agyModel },
+            )
+        }
+    }
+
     /** A4: Fetch tmux pane scrollback history and merge into local readable transcript. */
     fun loadRemoteHistory(lines: Int = 2000) {
         val client = activeClient ?: return

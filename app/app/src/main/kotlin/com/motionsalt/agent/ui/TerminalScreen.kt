@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Minimize
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Search
@@ -49,7 +51,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -85,6 +90,7 @@ import com.motionsalt.agent.data.TransferDirection
 import com.motionsalt.agent.data.TransferItem
 import com.motionsalt.agent.data.TransferStatus
 import com.motionsalt.agent.ui.theme.MsaMono
+import com.motionsalt.core.AgentNotificationDetector
 import com.motionsalt.core.ConnectionPhase
 import com.motionsalt.core.QueuedTerminalSend
 import com.motionsalt.core.SendQueueState
@@ -118,7 +124,7 @@ fun TerminalScreen(
     TerminalScreenContent(
         ui = ui,
         term = term,
-        onBackToAccounts = { vm.navigate(AppRoute.Home) },
+        onBackToAccounts = { vm.minimizeTerminal() },
         onPickAttachments = onPickAttachments,
         onOpenFiles = { vm.openTerminalFilesSheet() },
         onShowColab = { vm.showColab() },
@@ -163,6 +169,13 @@ fun TerminalScreen(
         },
         onSearchQuery = { q, dir -> vm.terminal.searchTerminal(q, dir) },
         onOpenTranscript = { showTranscriptSheet = true },
+        onToggleTranscriptView = {
+            val next = !term.showTranscriptView
+            vm.terminal.setTranscriptViewVisible(next)
+            if (next && ui.liveSession) vm.terminal.loadRemoteHistory()
+        },
+        onLoadRemoteHistory = { vm.terminal.loadRemoteHistory() },
+        onCopyAllTranscript = { copyToClipboard(ctx, "Terminal transcript", vm.terminal.transcriptText()) },
         onCancelTransfer = { id -> vm.cancelTransfer(id) },
         onDismissTransfer = { id -> vm.dismissTransfer(id) },
         terminalViewport = { modifier ->
@@ -201,7 +214,7 @@ fun TerminalScreen(
 }
 
 @Composable
-private fun TerminalWebViewHost(
+internal fun TerminalWebViewHost(
     controller: TerminalWebViewController,
     isDark: Boolean,
     modifier: Modifier = Modifier,
@@ -257,12 +270,24 @@ fun TerminalScreenContent(
     onToggleSearch: () -> Unit = {},
     onSearchQuery: (String, Int) -> Unit = { _, _ -> },
     onOpenTranscript: () -> Unit = {},
+    onToggleTranscriptView: () -> Unit = onOpenTranscript,
+    onLoadRemoteHistory: () -> Unit = {},
+    onCopyAllTranscript: () -> Unit = {},
     onCancelTransfer: (String) -> Unit = {},
     onDismissTransfer: (String) -> Unit = {},
     terminalViewport: @Composable (Modifier) -> Unit,
     filesSheetContent: @Composable () -> Unit = {},
 ) {
     var showMenu by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = showMenu || showSearch || term.showTranscriptView || ui.showFilesSheet) {
+        when {
+            showMenu -> showMenu = false
+            showSearch -> onToggleSearch()
+            term.showTranscriptView -> onToggleTranscriptView()
+            ui.showFilesSheet -> onOpenFiles()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -317,8 +342,12 @@ fun TerminalScreenContent(
                         IconButton(onClick = onToggleSearch) {
                             Icon(Icons.Default.Search, contentDescription = "Search scrollback")
                         }
-                        IconButton(onClick = onOpenTranscript) {
-                            Icon(Icons.Default.Description, contentDescription = "Readable transcript")
+                        IconButton(onClick = onToggleTranscriptView) {
+                            Icon(
+                                Icons.Default.Description,
+                                contentDescription = if (term.showTranscriptView) "Live terminal" else "Scrollable history",
+                                tint = if (term.showTranscriptView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            )
                         }
                         IconButton(onClick = onPickAttachments, enabled = ui.liveSession) {
                             Icon(Icons.Default.AttachFile, contentDescription = "Attach file")
@@ -328,6 +357,9 @@ fun TerminalScreenContent(
                         }
                         IconButton(onClick = onShowColab) {
                             Icon(Icons.Default.Web, contentDescription = "Show Colab")
+                        }
+                        IconButton(onClick = onBackToAccounts) {
+                            Icon(Icons.Default.Minimize, contentDescription = "Minimize terminal")
                         }
                         Box {
                             IconButton(onClick = { showMenu = true }) {
@@ -531,7 +563,69 @@ fun TerminalScreenContent(
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
-            terminalViewport(Modifier.weight(1f).fillMaxWidth())
+            val modelLabel = AgentNotificationDetector.modelDisplayLabel(
+                selectedAgent = ui.selectedAgent,
+                routedVia = term.routedViaModel,
+                agyModel = term.agyModel.ifBlank { ui.selectedModelId },
+            )
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = modelLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (term.isAlternateBuffer && !term.showTranscriptView) {
+                        TextButton(
+                            onClick = onToggleTranscriptView,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        ) {
+                            Text("History view", style = MaterialTheme.typography.labelSmall)
+                        }
+                    } else if (term.showTranscriptView) {
+                        TextButton(
+                            onClick = onToggleTranscriptView,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        ) {
+                            Text("Back to live", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                terminalViewport(Modifier.fillMaxSize())
+                if (term.showTranscriptView) {
+                    InlineTranscriptHistoryView(
+                        lines = term.transcriptLines,
+                        updatedAtMs = term.transcriptUpdatedAtMs,
+                        loading = term.historyLoading,
+                        canLoadRemote = ui.liveSession,
+                        onLoadRemote = onLoadRemoteHistory,
+                        onCopyAll = onCopyAllTranscript,
+                        onClose = onToggleTranscriptView,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else if (!term.atBottom) {
+                    SmallFloatingActionButton(
+                        onClick = onScrollBottom,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(12.dp),
+                    ) {
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Jump to bottom")
+                    }
+                }
+            }
 
             if (term.queuedSends.isNotEmpty()) {
                 QueuedSendsStrip(
@@ -929,6 +1023,93 @@ private fun ToggleKeyChip(label: String, active: Boolean, onClick: () -> Unit) {
             modifier = Modifier.height(34.dp),
         ) {
             Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+
+/** A4: Full-height, native Compose touch-scrollable history view when a TUI redraws its own screen. */
+@Composable
+fun InlineTranscriptHistoryView(
+    lines: List<String>,
+    updatedAtMs: Long,
+    loading: Boolean,
+    canLoadRemote: Boolean,
+    onLoadRemote: () -> Unit,
+    onCopyAll: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(lines, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) lines else lines.filter { it.lowercase().contains(q) }
+    }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(filtered.size) {
+        if (filtered.isNotEmpty() && query.isBlank()) {
+            listState.scrollToItem(filtered.lastIndex)
+        }
+    }
+    Surface(color = MaterialTheme.colorScheme.background, modifier = modifier) {
+        Column(modifier = Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Scrollable history (local)", style = MaterialTheme.typography.titleSmall)
+                    val stamp = if (updatedAtMs > 0L) "Updated ${LocalCacheStore.formatUpdatedAgo(updatedAtMs)}" else "${lines.size} lines"
+                    Text(stamp, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (canLoadRemote) {
+                    TextButton(onClick = onLoadRemote, enabled = !loading) {
+                        if (loading) CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                        else Text("Load tmux history")
+                    }
+                }
+                IconButton(onClick = onCopyAll) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy history")
+                }
+            }
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Filter history") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (filtered.isEmpty()) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = if (lines.isEmpty()) "No history captured yet." else "No lines match your filter.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                SelectionContainer(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        itemsIndexed(filtered) { _, line ->
+                            Text(line, style = MsaMono)
+                        }
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                OutlinedButton(onClick = onClose) { Text("Back to live") }
+                if (filtered.isNotEmpty()) {
+                    TextButton(onClick = { scope.launch { listState.scrollToItem(filtered.lastIndex) } }) {
+                        Text("Jump to bottom")
+                    }
+                }
+            }
         }
     }
 }

@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -386,9 +387,7 @@ fun SettingsScreen(
 ) {
     SettingsScreenContent(
         ui = ui,
-        onBack = {
-            vm.navigate(if (ui.liveSession || ui.phase == ConnectionPhase.Error) AppRoute.Terminal else AppRoute.Home)
-        },
+        onBack = { vm.goBackRoute() },
         onSavePatAndRepo = { pat, repo -> vm.savePatAndRepo(pat, repo) },
         onClearPat = { vm.clearPat() },
         onSetTheme = { vm.setTheme(it) },
@@ -424,6 +423,10 @@ fun SettingsScreenContent(
     var patInput by remember { mutableStateOf("") }
     var repoInput by remember(ui.dataRepo) { mutableStateOf(ui.dataRepo) }
     var editingProvider by remember { mutableStateOf<ApiProviderSpec?>(null) }
+    val bgPerms = rememberBackgroundPermissionControls()
+    BackHandler(enabled = editingProvider != null) {
+        editingProvider = null
+    }
     var keyDraft by remember { mutableStateOf("") }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -658,21 +661,49 @@ fun SettingsScreenContent(
 
             HorizontalDivider()
 
-            Text("Background Keep-Alive", style = MaterialTheme.typography.titleMedium)
+            Text("Permissions & Keep-Alive", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Allow unrestricted battery usage so Android does not pause the embedded Colab tab when your screen turns off.",
+                "Allow notifications and unrestricted battery usage using Android's system pop-ups so sessions stay alive in the background.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(onClick = {
-                runCatching {
-                    ctx.startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Notifications", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (bgPerms.notifications) "Allowed" else "Needed for session & agent alerts",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (bgPerms.notifications) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }) {
-                Text("Open app battery settings")
+                if (!bgPerms.notifications) {
+                    Button(onClick = bgPerms.askNotifications) { Text("Allow") }
+                } else {
+                    Text("On", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Battery optimization", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (bgPerms.battery) "Unrestricted" else "Restricted — may pause background sessions",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (bgPerms.battery) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!bgPerms.battery) {
+                    Button(onClick = bgPerms.askBattery) { Text("Allow") }
+                } else {
+                    Text("Unrestricted", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
             }
 
             if (ui.termSessionStatus != null || ui.liveSession) {

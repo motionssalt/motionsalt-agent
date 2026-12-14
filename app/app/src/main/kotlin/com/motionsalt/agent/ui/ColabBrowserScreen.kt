@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Minimize
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -108,8 +109,13 @@ fun ColabBrowserChromeAndBanners(
     var pastedCode by remember { mutableStateOf("") }
 
     BackHandler(enabled = state.isBrowserVisible) {
-        if (!manager.goBack()) {
-            if (state.mode == ColabHostMode.SIGN_IN) manager.cancelAddAccount() else manager.hideBrowser()
+        when {
+            showPasteDialog -> showPasteDialog = false
+            state.pendingExternalChoice != null -> manager.dismissPendingExternalChoice()
+            state.hasPopup -> manager.closePopup()
+            manager.goBack() -> Unit
+            state.mode == ColabHostMode.SIGN_IN -> manager.cancelAddAccount()
+            else -> manager.hideBrowser()
         }
     }
 
@@ -144,6 +150,11 @@ fun ColabBrowserChromeAndBanners(
                 } else {
                     IconButton(onClick = { showPasteDialog = true }) {
                         Icon(Icons.Default.Key, contentDescription = "Paste connection code")
+                    }
+                }
+                if (state.mode == ColabHostMode.COLAB) {
+                    IconButton(onClick = { manager.hideBrowser() }) {
+                        Icon(Icons.Default.Minimize, contentDescription = "Minimize Colab")
                     }
                 }
                 IconButton(onClick = { manager.reload() }) {

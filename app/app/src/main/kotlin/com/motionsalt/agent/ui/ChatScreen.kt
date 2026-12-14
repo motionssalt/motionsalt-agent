@@ -3,6 +3,7 @@ package com.motionsalt.agent.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,6 +112,14 @@ fun ChatScreen(
     var deleteTarget by remember { mutableStateOf<ChatSummary?>(null) }
 
     val listState = rememberLazyListState()
+    BackHandler(enabled = drawerState.isOpen || showModelMenu || renameTarget != null || deleteTarget != null) {
+        when {
+            renameTarget != null -> renameTarget = null
+            deleteTarget != null -> deleteTarget = null
+            showModelMenu -> showModelMenu = false
+            drawerState.isOpen -> scope.launch { drawerState.close() }
+        }
+    }
     LaunchedEffect(ui.timeline.size) {
         if (ui.timeline.isNotEmpty()) {
             listState.animateScrollToItem(ui.timeline.lastIndex)

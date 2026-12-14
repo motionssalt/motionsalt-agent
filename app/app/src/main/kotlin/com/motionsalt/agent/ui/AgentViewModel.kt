@@ -23,6 +23,8 @@ import com.motionsalt.agent.data.ThemeChoice
 import com.motionsalt.agent.data.TransferItem
 import com.motionsalt.agent.data.TransferStatus
 import com.motionsalt.colabhost.ColabAccount
+import com.motionsalt.core.AgentAlert
+import com.motionsalt.core.AgentAlertKind
 import com.motionsalt.core.AgentEvent
 import com.motionsalt.core.ApiProviders
 import com.motionsalt.core.ProviderKeyRecord
@@ -171,6 +173,39 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private val diagNotes = ArrayDeque<String>()
 
     var onOpenExternalUrl: ((String) -> Unit)? = null
+    private val routeBackStack = ArrayDeque<AppRoute>()
+    @Volatile
+    private var appInForeground: Boolean = true
+    @Volatile
+    private var lastSyncedDark: Boolean? = null
+
+    fun setAppInForeground(foreground: Boolean) {
+        appInForeground = foreground
+    }
+
+    private fun currentAgentLabel(): String =
+        if (_ui.value.selectedAgent == AgentEngine.OpenCode.id) "OpenCode" else "Antigravity"
+
+    private fun currentAccountNickname(): String? {
+        val cs = colabHost.state.value
+        return cs.activeAccount?.nickname
+            ?: cs.accounts.firstOrNull { it.id == activeAccountId }?.nickname
+    }
+
+    private fun handleAgentAlert(alert: AgentAlert) {
+        val cur = _ui.value
+        val watchingTerminal = appInForeground && cur.route == AppRoute.Terminal && !cur.colab.isBrowserVisible
+        when (alert.kind) {
+            AgentAlertKind.Connected -> SessionService.postConnectedAlert(getApplication(), currentAgentLabel(), currentAccountNickname())
+            AgentAlertKind.Disconnected, AgentAlertKind.RuntimeEnded ->
+                SessionService.postDisconnectAlert(getApplication(), alert.body, currentAccountNickname())
+            AgentAlertKind.WaitingForInput, AgentAlertKind.AgentFinished -> {
+                if (!watchingTerminal) {
+                    SessionService.postAgentAlert(getApplication(), alert.title, alert.body)
+                }
+            }
+        }
+    }
 
     val terminal = TerminalWebViewController(
         scope = viewModelScope,
@@ -178,6 +213,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         onNote = { msg -> note(msg) },
         prefs = prefs,
         cacheStore = cacheStore,
+        onAgentAlert = { alert -> handleAgentAlert(alert) },
+        agentLabelProvider = { currentAgentLabel() },
     )
 
     private fun note(msg: String) {
@@ -304,7 +341,48 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun navigate(route: AppRoute) {
+        val cur = _ui.value.route
+        if (cur != route) {
+            if (route == AppRoute.Home) {
+                routeBackStack.clear()
+            } else if (routeBackStack.lastOrNull() != cur) {
+                routeBackStack.addLast(cur)
+                while (routeBackStack.size > 16) routeBackStack.removeFirst()
+            }
+        }
         _ui.update { it.copy(route = route) }
+    }
+
+    /** A1: Pop back to the previous screen (never exits app unexpectedly). */
+    fun goBackRoute(): Boolean {
+        val cur = _ui.value.route
+        if (cur == AppRoute.Home) return false
+        val target = if (routeBackStack.isNotEmpty()) routeBackStack.removeLast() else AppRoute.Home
+        _ui.update { it.copy(route = if (target == cur) AppRoute.Home else target) }
+        return true
+    }
+
+    /** A3: Minimize terminal while keeping WebView, buffer, draft & WS alive. */
+    fun minimizeTerminal() {
+        val prev = routeBackStack.lastOrNull()?.takeIf { it != AppRoute.Terminal } ?: AppRoute.Home
+        routeBackStack.remove(prev)
+        _ui.update { it.copy(route = prev) }
+    }
+
+    /** A3: Restore terminal without reloading. */
+    fun restoreTerminal() {
+        colabHost.hideBrowser()
+        navigate(AppRoute.Terminal)
+    }
+
+    /** A8: Push live light/dark theme to backend (OpenCode tui.json/kv.json + COLORFGBG). */
+    fun syncThemeToBackend(isDark: Boolean) {
+        lastSyncedDark = isDark
+        val client = api ?: return
+        val mode = if (isDark) "dark" else "light"
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { client.updateTerminalConfig(theme = mode) }
+        }
     }
 
     fun acceptTermsNotice() {
@@ -591,6 +669,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                     runWithoutAsking = _ui.value.runWithoutAsking,
                     agent = _ui.value.selectedAgent,
                     teammate = teammateName,
+                    theme = if (lastSyncedDark == false) "light" else "dark",
                 )
                 note("term/session ok: creds=${termSess.hasCredentials} restored=${termSess.restored} peers=${termSess.peers.size}")
                 api = client
@@ -628,6 +707,9 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                         statusBanner = banner,
                     )
                 }
+                val agentLabel = currentAgentLabel()
+                SessionService.update(getApplication(), "MOTIONSALT Agent · $agentLabel", "Connected to $teammateName")
+                SessionService.postConnectedAlert(getApplication(), agentLabel, teammateName)
                 withContext(Dispatchers.Main) {
                     terminal.attachClient(client)
                 }
@@ -1054,6 +1136,13 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
+                runCatching { client.termStatus() }.onSuccess { ts ->
+                    val routed = ts.optString("routed_via", "")
+                    val agyMod = ts.optString("agy_model", "")
+                    if (routed.isNotBlank() || agyMod.isNotBlank()) {
+                        terminal.updateModelInfo(routed, agyMod)
+                    }
+                }
             }
         }
     }
@@ -1450,7 +1539,9 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             prefs.lastCode = null
             viewModelScope.launch(Dispatchers.IO) { client?.shutdown() }
             colabHost.stopSession()
+            SessionService.stop(getApplication())
         }
+        routeBackStack.clear()
         _ui.update {
             it.copy(
                 phase = ConnectionPhase.Disconnected,
@@ -1498,6 +1589,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                         errorText = "Connection lost (${ErrorMessages.fromNetwork(reason)}) Your chats are still readable; tap Reconnect to resume.",
                     )
                 }
+                SessionService.postDisconnectAlert(
+                    getApplication(),
+                    "Connection lost (${ErrorMessages.fromNetwork(reason)})",
+                    currentAccountNickname(),
+                )
             }
         }
     }
